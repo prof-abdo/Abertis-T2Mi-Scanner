@@ -1442,6 +1442,7 @@ class AbertisScannerScreen(Screen):
                 if meter is None:
                     continue
                 if reading:
+                    meter.setBackgroundColor(gRGB(ui.meter_color(field, reading)))
                     meter.resize(eSize(round(512 * sx * reading / 100),
                                        round(9 * sy)))
                     meter.show()

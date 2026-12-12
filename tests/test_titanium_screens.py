@@ -509,6 +509,30 @@ class TestScreens(unittest.TestCase):
         self.assertEqual(screen["sig_snr"].text, "SNR: 0%")
         self.assertEqual(screen["sig_agc"].text, "AGC: 0%")
 
+    def test_signal_bars_brighten_independently_in_yellow_and_red(self):
+        from unittest.mock import Mock, patch
+        screen = self.screen_mod.AbertisScannerScreen(FakeSession(), [])
+        snr = screen["snr_fill"].instance = Mock()
+        agc = screen["agc_fill"].instance = Mock()
+        screen["sig_lock"].instance = Mock()
+
+        def colors(quality, power):
+            screen._show_signal({"tuner_locked": True, "tuner_signal_quality": quality,
+                                 "tuner_signal_power": power})
+            return [meter.setBackgroundColor.call_args.args[0].to_bytes(3, "big")
+                    for meter in (snr, agc)]
+
+        with patch("enigma.eSize", create=True), patch("enigma.gRGB", create=True, new=int):
+            yellow_low, red_high = colors(6554, 65535)
+            yellow_mid, red_mid = colors(32768, 32768)
+            yellow_high, red_low = colors(65535, 6554)
+            self.assertTrue(yellow_low[1] < yellow_mid[1] < yellow_high[1])
+            self.assertTrue(red_low[0] < red_mid[0] < red_high[0])
+            for r, g, b in (yellow_low, yellow_mid, yellow_high):
+                self.assertTrue(r >= g > 4 * b)
+            for r, g, b in (red_low, red_mid, red_high):
+                self.assertGreater(r, 3 * max(g, b))
+
     def test_agc_estimate_needs_lock_and_quality_and_drives_meter(self):
         from unittest.mock import Mock, patch
         screen = self.screen_mod.AbertisScannerScreen(FakeSession(), [])

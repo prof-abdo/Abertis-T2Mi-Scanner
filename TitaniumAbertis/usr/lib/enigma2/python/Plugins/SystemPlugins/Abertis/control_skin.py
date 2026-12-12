@@ -15,6 +15,16 @@ WHITE = "#f3f8ff"
 SOFT = "#b4cce0"
 MINT = "#72e6ba"
 GOLD = "#ffd679"
+METER_RGB = {"snr_fill": (255, 232, 0), "agc_fill": (255, 48, 48)}
+
+
+def meter_color(field, level):
+    """Keep weak signals visible against navy; reach full brightness at 100%."""
+    brightness = 0.5 + level / 200
+    r, g, b = (round(channel * brightness) for channel in METER_RGB[field])
+    return (r << 16) | (g << 8) | b
+
+
 REMOTE = (("red", "#ff626f"), ("green", "#52df92"),
           ("yellow", "#ffcf58"), ("blue", "#589cff"))
 
@@ -158,11 +168,12 @@ def scanner():
     s.text("prog_pct", 502, 422, 96, 46, 29, CYAN, "right", True)
     s.text("scan_meta", 84, 467, 514, 38, 23, SOFT)
     s.text("sig_lock", 395, 512, 203, 40, 23, MINT, "right", True)
-    for i, (key, color) in enumerate((("snr", MINT), ("agc", CYAN))):
+    for i, key in enumerate(("snr", "agc")):
         y = 512 + i * 68
         s.text("sig_" + key, 84, y, 310, 40, 25, WHITE, bold=True)
         s.box(84, y + 44, 512, 9, LINE, depth=2)
-        s.box(84, y + 44, 1, 9, color, key + "_fill", 3)
+        field = key + "_fill"
+        s.box(84, y + 44, 1, 9, "#%06x" % meter_color(field, 0), field, 3)
     s.box(60, 680, 562, 258, PANEL, "insp_box")
     s.text("det_title", 84, 694, 514, 49, 31, WHITE, bold=True)
     for i, key in enumerate(("det_prov", "det_tp", "det_pids", "det_diff")):
