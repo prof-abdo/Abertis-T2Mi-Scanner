@@ -1215,9 +1215,8 @@ class AbertisScannerScreen(Screen):
     def _on_scanned_service(self, name, ref):
         # Called from the scan callback (GUI thread on OE-A).
         parsed = builder.parse_ref(ref)
-        is_radio = parsed is not None and parsed["type"] == 2
-        is_data = parsed is not None and parsed["type"] >= 0xC
-        if is_data:
+        stype = parsed["type"] if parsed is not None else None
+        if bouquet_mod.is_data_type(stype):
             # Outer feed carriers are not channels.  The extraction step
             # adds the real SDT-named services; never show "11347H SID
             # 0xce5" as if it were a channel.
@@ -1225,13 +1224,17 @@ class AbertisScannerScreen(Screen):
         tp = None
         if 0 <= self.job_index < len(self.jobs):
             tp = self.jobs[self.job_index].get("tp")
+        rank = bouquet_mod._entry_rank(name or "", ref=ref)
+        is_radio = rank == 3
+        is_hd = rank <= 1
         meta = {
-            "kind": "data" if is_data else "channel",
-            "type": ("DATA" if is_data else
-                     ("RADIO" if is_radio else "SD TV")),
+            "kind": "channel",
+            "type": ("RADIO" if is_radio else
+                     ("UHD TV" if rank == 0 else
+                      ("HD TV" if rank == 1 else "SD TV"))),
             "status": "KNOWN",
-            "access": (("BISS" if tp is not None and tp.biss else "T2-MI")
-                       if is_data else "FREE"),
+            "hd": is_hd,
+            "access": "FREE",
             "tp_text": (("TP: %s %d MHz %s" % (
                 tp.orbital_str, tp.freq_khz // 1000, tp.pol))
                 if tp is not None else ""),

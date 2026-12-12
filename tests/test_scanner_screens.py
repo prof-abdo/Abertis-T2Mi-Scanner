@@ -398,6 +398,31 @@ class TestScreens(unittest.TestCase):
         self.assertFalse(self.screen_mod.passes_filter(2, meta))
         self.assertFalse(self.screen_mod.passes_filter(5, meta))
 
+    def test_scanned_hd_services_are_listed_not_treated_as_data(self):
+        # Regression: the live scan list dropped the four 0x19 HD services
+        # of Badr 26.0E MIS:32, showing only Tamazight and Laayoune TV.
+        from Abertis import tpdata
+        _version, tps = tpdata.load_transponders(self.config.TP_JSON)
+        tp = [t for t in tps if t.freq_khz == 11180000 and t.is_id == 32][0]
+        screen = self.screen_mod.AbertisScannerScreen(FakeSession(), [tp])
+        refs = [
+            ("Aflam HD", "1:0:19:7:2:1:1040000:0:0:0:"),
+            ("Tamazight", "1:0:1:8:2:1:1040000:0:0:0:"),
+            ("Laayoune TV", "1:0:1:9:2:1:1040000:0:0:0:"),
+            ("Al Aoula HD", "1:0:19:A:2:1:1040000:0:0:0:"),
+            ("Arryadia HD", "1:0:19:D:2:1:1040000:0:0:0:"),
+            ("Assadissa HD", "1:0:19:10:2:1:1040000:0:0:0:"),
+        ]
+        for name, ref in refs:
+            screen._on_scanned_service(name, ref)
+        channels = [entry[2] for entry in screen.rows_data
+                    if entry[2].get("kind") == "channel"]
+        self.assertEqual(len(channels), 6)
+        types = {meta["name"]: meta["type"] for meta in channels}
+        self.assertEqual(types["Aflam HD"], "HD TV")
+        self.assertEqual(types["Tamazight"], "SD TV")
+        self.assertEqual(screen._counts[3], 4)
+
     def test_read_bouquet_entries(self):
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:

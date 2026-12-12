@@ -396,6 +396,43 @@ class TestExtractTp(unittest.TestCase):
         self.assertLess(order.index("La 1 HD"), order.index("SD Channel"))
         self.assertLess(order.index("SD Channel"), order.index("R1 Radio"))
 
+    def test_mis_hd_native_services_are_kept(self):
+        # Regression: Badr 26.0E MIS:32 advertises four HD services with
+        # DVB service type 0x19.  They must not be treated as data just
+        # because 0x19 >= 0x0C; only 0x0C..0x10 are data placeholders.
+        from Abertis import bouquet as bq_mod
+        native = [
+            ("Aflam HD", "1:0:19:7:2:1:1040000:0:0:0:"),
+            ("Tamazight", "1:0:1:8:2:1:1040000:0:0:0:"),
+            ("Laayoune TV", "1:0:1:9:2:1:1040000:0:0:0:"),
+            ("Al Aoula HD", "1:0:19:A:2:1:1040000:0:0:0:"),
+            ("Arryadia HD", "1:0:19:D:2:1:1040000:0:0:0:"),
+            ("Assadissa HD", "1:0:19:10:2:1:1040000:0:0:0:"),
+        ]
+        path = os.path.join(self.dir, "mis.tv")
+        bq_mod.build_mixed_bouquet([], native, path, "MIS 26.0E")
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        self.assertEqual(text.count("#SERVICE"), 6)
+        order = [line.split(" ", 1)[1] for line in text.splitlines()
+                 if line.startswith("#DESCRIPTION")]
+        self.assertEqual(order[:4], ["Aflam HD", "Al Aoula HD",
+                                     "Arryadia HD", "Assadissa HD"])
+        self.assertEqual(order[4:], ["Laayoune TV", "Tamazight"])
+
+    def test_t2mi_hd_native_service_is_not_a_carrier(self):
+        from Abertis import bouquet as bq_mod
+        tp = [t for t in self.tp_list
+              if t.freq_khz == 12149000 and t.is_id == 90][0]
+        scanned = [("Canale 5 HD", "1:0:19:1:5A:110:5A0000:0:0:0:")]
+        feeds, native = builder.build_feeds_for_tp(
+            tp, scanned, self.pnr, self.fallback, {})
+        self.assertEqual(feeds, [])
+        self.assertEqual(native, scanned)
+        self.assertTrue(builder._has_native_inner(native))
+        self.assertFalse(bq_mod.is_data_type(0x19))
+        self.assertTrue(bq_mod.is_data_type(0x0C))
+
     def test_service_name_falls_back_to_scan_name(self):
         from Abertis import bouquet as bq_mod
         svc = parser.Service(

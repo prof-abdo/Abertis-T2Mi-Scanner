@@ -7,6 +7,26 @@ import re
 from . import config, manifest
 
 
+# DVB service_type values (ETSI EN 300 468, table 89).  Only 0x0C..0x10
+# are data placeholders; 0x11..0x20 are advanced-codec TV services and
+# must never be mistaken for data (e.g. 0x19 is the HD TV type used by
+# Badr 26.0E MIS:32 for Aflam HD / Al Aoula HD / Arryadia HD / Assadissa HD).
+DATA_TYPES = frozenset(range(0x0C, 0x11))
+RADIO_TYPES = frozenset((0x02, 0x07, 0x08, 0x09, 0x0A))
+TV_TYPES = frozenset((0x01,) + tuple(range(0x11, 0x21)))
+CONTENT_TYPES = TV_TYPES | RADIO_TYPES
+HD_TYPES = frozenset((0x11, 0x19))
+UHD_TYPES = frozenset((0x1F, 0x20))
+
+
+def is_data_type(service_type):
+    return service_type in DATA_TYPES
+
+
+def is_content_type(service_type):
+    return service_type in CONTENT_TYPES
+
+
 def _ref_type(ref):
     parts = (ref or "").split(":")
     if len(parts) > 2:
@@ -21,14 +41,15 @@ def _entry_rank(name, service_type=None, ref=None, vcodec=""):
     """0=UHD/4K, 1=HD, 2=SD TV, 3=radio, 4=data (dropped)."""
     text = " %s " % (name or "").upper()
     rtype = _ref_type(ref)
-    if service_type == 2 or rtype == 2:
+    stype = service_type if service_type is not None else rtype
+    if stype in RADIO_TYPES or rtype in RADIO_TYPES:
         return 3
-    if rtype is not None and rtype >= 0xC:
+    if stype in DATA_TYPES or rtype in DATA_TYPES:
         return 4
     if (" UHD " in text or " 4K " in text or " 8K " in text
-            or service_type == 0x1F):
+            or stype in UHD_TYPES or rtype in UHD_TYPES):
         return 0
-    if (service_type in (0x11, 0x19)
+    if (stype in HD_TYPES or rtype in HD_TYPES
             or " HD " in text or text.rstrip().endswith("HD")
             or (vcodec or "").upper() == "HEVC"):
         return 1
@@ -136,7 +157,7 @@ def build_mixed_bouquet(services, native, path, title,
 
     Entries are deduped by service identity and stream name within quality
     and sorted UHD/4K, HD, SD TV, radio.  Native data placeholders
-    (type >= 0xC) are dropped.
+    (service type 0x0C..0x10) are dropped.
     """
     entries = []
     seen = set()
@@ -163,7 +184,7 @@ def build_mixed_bouquet(services, native, path, title,
         clean_ref = (ref or "").strip()
         if not clean_ref:
             continue
-        if _ref_type(clean_ref) is not None and _ref_type(clean_ref) >= 0xC:
+        if is_data_type(_ref_type(clean_ref)):
             continue
         identity = _identity_of_ref(clean_ref)
         if identity in seen:

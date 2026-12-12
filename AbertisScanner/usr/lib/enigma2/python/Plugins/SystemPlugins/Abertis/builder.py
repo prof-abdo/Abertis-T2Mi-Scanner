@@ -61,7 +61,7 @@ def parse_ref(ref):
 
 
 def _is_data_service(parsed):
-    return parsed is not None and parsed["type"] >= 0xC
+    return parsed is not None and bouquet_mod.is_data_type(parsed["type"])
 
 
 def _fallback_indexes(fallback):
@@ -153,7 +153,7 @@ def build_feeds_for_tp(tp, scanned, pnr, fallback, cw_by_sid):
 def _has_native_inner(native):
     for _name, ref in native:
         parsed = parse_ref(ref)
-        if parsed is not None and parsed["type"] in (1, 2):
+        if parsed is not None and bouquet_mod.is_content_type(parsed["type"]):
             return True
     return False
 
