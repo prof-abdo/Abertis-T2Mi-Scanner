@@ -386,6 +386,37 @@ class TestScreens(unittest.TestCase):
         select["sat_list"].setCurrentIndex(0)
         self.assertEqual(select._current_row(), select.rows[0])
 
+    def test_scan_reads_active_frontend_and_clears_on_lock_loss(self):
+        from unittest.mock import Mock
+        from Abertis import tpdata
+        _, tps = tpdata.load_transponders(self.config.TP_JSON)
+        screen = self.screen_mod.AbertisScannerScreen(FakeSession(), [tps[0]])
+        screen.phase = "scan"
+        screen.controller = self.screen_mod.scanctrl.ScanController(screen.session)
+        scan = screen.controller.scan = Mock()
+        scan.getProgress.return_value = 10
+        readings = {"tuner_locked": 1, "tuner_signal_quality": 49152,
+                    "tuner_signal_power": 32768, "tuner_signal_quality_db": 1150}
+        scan.getFrontend.return_value.getFrontendStatus.side_effect = lambda d: d.update(readings)
+        screen._poll_inner()
+        self.assertIn("75%", screen["sig_snr"].text)
+        self.assertIn("11.50 dB", screen["sig_snr"].text)
+        self.assertEqual(screen["sig_agc"].text, "AGC: 50%")
+        self.assertEqual(screen["sig_lock"].text, "LOCKED")
+        readings["tuner_signal_power"] = 118
+        screen._poll_inner()
+        self.assertEqual(screen["sig_agc"].text, "AGC: 118 (raw)")
+        screen.controller.scan = None
+        screen._show_signal(screen.controller.signal_status(), last=True)
+        self.assertEqual(screen["sig_lock"].text, "TP: LOCKED")
+        screen.controller.scan = scan
+        readings.update(tuner_locked=0, tuner_signal_quality=0,
+                        tuner_signal_power=0, tuner_signal_quality_db=-1)
+        screen._poll_inner()
+        self.assertEqual(screen["sig_lock"].text, "NO LOCK")
+        self.assertEqual(screen["sig_snr"].text, "SNR: 0%")
+        self.assertEqual(screen["sig_agc"].text, "AGC: 0%")
+
     def test_overall_percent_tracks_extract_progress(self):
         from Abertis import tpdata as _tp
         _version, tps = _tp.load_transponders(

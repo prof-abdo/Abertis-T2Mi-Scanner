@@ -2,11 +2,11 @@
 # Abertis / T2Mi Scanner for OpenATV. Run as root on the receiver.
 set -eu
 
-version=1.0.46
+version=1.0.48
 package=enigma2-plugin-systemplugins-titaniumabertis
 file="${package}_${version}_all.ipk"
 url="https://github.com/prof-abdo/Abertis-T2Mi-Scanner/releases/download/v${version}/${file}"
-sha256=a084fa82548917c7dda48d0f8dd8c06519f4fd4c0024078726ac590aa0c427a3
+sha256=d828fe2c1179adbd5661c103fcee232320a192a875208db2b2954a4321b3d292
 
 fail() { echo "Abertis / T2Mi Scanner: $*" >&2; exit 1; }
 idle() {

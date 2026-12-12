@@ -127,6 +127,7 @@ class ScanController(object):
         self._feid_finder = feid_finder or find_feid
         self.on_new = on_new
         self.scan = None
+        self.last_signal = {}
         self.services = []
         self.done = False
         self.cancelled = False
@@ -160,6 +161,7 @@ class ScanController(object):
             pass
 
     def start_tp(self, tp):
+        self.last_signal = {}
         self.services = []
         self.done = False
         self.cancelled = False
@@ -211,9 +213,26 @@ class ScanController(object):
             except Exception:
                 pass
 
+    def signal_status(self):
+        """Read the scan's own frontend without retaining the tuner."""
+        if self.scan is None:
+            return self.last_signal
+        try:
+            frontend = self.scan.getFrontend()
+            if frontend is not None:
+                status = {}
+                frontend.getFrontendStatus(status)
+                if status:
+                    self.last_signal = status
+        except (AttributeError, RuntimeError, TypeError, OSError):
+            pass
+        return self.last_signal
+
     def _on_status_changed(self):
         try:
             if self.scan.isDone():
+                if not self.last_signal:
+                    self.signal_status()
                 self.error = self.scan.getError() or None
                 self.done = True
                 _log("scanctrl: done services=%d error=%s" % (

@@ -1105,7 +1105,7 @@ class AbertisScannerScreen(Screen):
             self["scan_sat"].setText(self._sat_summary(job))
             self["scan_tp"].setText(label)
             self["session_badge"].setText("SCANNING")
-            self["sig_lock"].setText("TUNING")
+            self._show_signal({})
         except Exception:
             pass
         self._update_metrics()
@@ -1313,11 +1313,36 @@ class AbertisScannerScreen(Screen):
             if self.phase in ("scan", "extract"):
                 self._advance()
 
+    def _show_signal(self, status, last=False):
+        def percent(key):
+            value = status.get(key)
+            if not isinstance(value, (int, float)) or not 0 <= value <= 65536:
+                return "--"
+            return "%d%%" % int(value * 100 / 65536)
+
+        snr = percent("tuner_signal_quality")
+        db = status.get("tuner_signal_quality_db")
+        if isinstance(db, (int, float)) and 0 < db < 10000:
+            snr += " (%.2f dB)" % (db / 100)
+        locked = status.get("tuner_locked")
+        state = "TUNING" if locked is None else ("LOCKED" if locked else "NO LOCK")
+        if last:
+            state = "TP: " + state if locked is not None else "--"
+        self["sig_snr"].setText("SNR: " + snr)
+        agc = percent("tuner_signal_power")
+        # Si2166D reports small nonzero counts without a calibrated scale.
+        power = status.get("tuner_signal_power")
+        if agc == "0%" and power:
+            agc = "%d (raw)" % power
+        self["sig_agc"].setText("AGC: " + agc)
+        self["sig_lock"].setText(state)
+
     def _poll_inner(self):
         if self.phase == "advance":
             self._advance()
             return
         if self.phase == "scan" and self.controller is not None:
+            self._show_signal(self.controller.signal_status(), last=self.controller.done)
             self._update_progress()
             if not self.controller.done:
                 return
@@ -1499,8 +1524,6 @@ class AbertisScannerScreen(Screen):
                 self._overall_percent() if cancelled else 100)
             self["session_badge"].setText(
                 "CANCELLED" if cancelled else "COMPLETE")
-            self["sig_lock"].setText(
-                "LOCKED" if self.total_channels else "NO SIGNAL")
             if not cancelled and self.total_channels:
                 self["last_srv"].setText(
                     "Saved Abertis / T2-MI bouquet(s) in Favourites\n"
