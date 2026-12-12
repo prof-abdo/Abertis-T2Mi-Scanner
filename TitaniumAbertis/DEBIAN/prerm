@@ -1,0 +1,10 @@
+#!/bin/sh
+
+case "$1" in
+    remove|purge)
+        /etc/init.d/astra-titaniumabertis stop >/dev/null 2>&1 || true
+        python3 -c "import sys; sys.path.insert(0, '/usr/lib/enigma2/python'); from Plugins.SystemPlugins.Abertis import restore, config; restore.restore(config.MANIFEST, config.BOUQUETS_TV, config.ASTRA_PID)" >/dev/null 2>&1 || true
+        rm -f /etc/rc3.d/S99astra-titaniumabertis
+        ;;
+esac
+exit 0

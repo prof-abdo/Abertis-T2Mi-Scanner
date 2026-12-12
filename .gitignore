@@ -1,0 +1,3 @@
+*.ipk
+__pycache__/
+*.py[cod]

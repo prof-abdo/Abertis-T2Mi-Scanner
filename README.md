@@ -1,0 +1,32 @@
+# Abertis / T2Mi Scanner
+
+Scan live Abertis and T2-MI services on OpenATV and create a bouquet for
+each satellite, sorted by UHD, HD, SD and radio.
+
+## Installation
+
+Run as root on the receiver:
+
+```sh
+wget -qO- https://raw.githubusercontent.com/prof-abdo/Abertis-T2Mi-Scanner/main/installer.sh | /bin/sh
+```
+
+Restart the GUI, then open **Plugins → Abertis / T2Mi Scanner**.
+Keep the receiver online during first launch. Titanium checks for five
+system Astra files, installs missing components and preserves existing files.
+Playback uses its own configuration on port 9997.
+
+Select satellites with **OK**, check signal with **Yellow**, start scanning
+with **Green** or manage transponders with **Blue**.
+
+Tested on Dreambox Two (ARM64) with OpenATV 8.1 beta. ARM and MIPS
+receivers require compatible binaries in the image's `astra-sm` feed.
+
+## Development
+
+The original package identifier is retained for upgrades from Titanium.
+Run `python -m unittest discover -s tests` to test the scanner.
+Build with `python build_ipk_titanium.py`. To refresh the pinned runtime
+assets from CiefpSettingsT2miAbertis, run `python tools/fetch_ciefp_astra.py`.
+The archive URL, revision and checksums are recorded in
+`TitaniumAbertis/usr/share/titaniumabertis/astra-sm/SOURCE.json`.

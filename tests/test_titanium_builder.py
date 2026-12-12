@@ -1,0 +1,516 @@
+import io
+import os
+import struct
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+PKG = REPO / "TitaniumAbertis"
+sys.path.insert(0, str(PKG / "usr" / "lib" / "enigma2" / "python" / "Plugins" / "SystemPlugins"))
+SHARE = PKG / "usr" / "share" / "titaniumabertis"
+
+from Abertis import builder, parser, tpdata
+
+
+class FakeAstra(object):
+    def __init__(self):
+        self.started = False
+        self.confs = []
+
+    def write_conf(self, path, feeds, port=9997, manifest_path=None,
+                   biss=None):
+        self.confs.append([(f.pid, biss) for f in feeds])
+        with open(path, "w") as f:
+            f.write("conf\n")
+
+    def start(self, bin_path, conf_path, pidfile, log):
+        self.started = True
+        return 0
+
+    def stop(self, pidfile, conf_path=None):
+        pass
+
+    def wait_ready(self, port, timeout=6.0):
+        return True
+
+
+class FakeParser(object):
+    def __init__(self):
+        parser_mod = parser
+
+    def parse_url(self, url, timeout=None, deadline=None, max_bytes=None):
+        pid = int(url.split("/pid")[1].split("plp")[0].split("raw")[0])
+        return [parser.Service(
+            sid=380 + pid % 10, tsid=0x41B, onid=0x22D4, namespace=0,
+            service_type=1, name="tdp HD", provider="RTVE",
+            vpid=4001, apid=4002, pmt_pid=4000)]
+
+
+class FlakyParser(FakeParser):
+    """Fails the first two parses per pid (clear + raw), then succeeds."""
+
+    def __init__(self):
+        self.calls = {}
+
+    def parse_url(self, url, timeout=None, deadline=None, max_bytes=None):
+        pid = int(url.split("/pid")[1].split("plp")[0].split("raw")[0])
+        self.calls[pid] = self.calls.get(pid, 0) + 1
+        if self.calls[pid] <= 2:
+            return []
+        return FakeParser.parse_url(self, url, timeout=timeout,
+                                     deadline=deadline, max_bytes=max_bytes)
+
+
+class FakeKeys(object):
+    def active_oscam(self):
+        return None
+
+
+class FakeE2(object):
+    def __init__(self):
+        self.reloaded = False
+
+    def reload_services(self):
+        self.reloaded = True
+        return True
+
+
+LAMEDB_TEMPLATE = (
+    "eDVB services /1/\n"
+    "transponders\n"
+    "00ce4000:ea76:0001\n"
+    "\tt 11302000:0:5:5:3:2:4:4:2:0:0:0\n"
+    "/\n"
+    "services\n"
+    "0cc6:00ce4000:ea76:0001:12:0:0\n"
+    "11302H SID 0xcc6\n"
+    "p:,f:0\n"
+    "end\n"
+)
+
+
+class TestExtractTp(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = self.tmp.name
+        self.lamedb = os.path.join(self.dir, "lamedb")
+        with open(self.lamedb, "w", encoding="utf-8") as f:
+            f.write(LAMEDB_TEMPLATE)
+        self.manifest = os.path.join(self.dir, "manifest.json")
+        self.conf = os.path.join(self.dir, "astra.conf")
+        _version, tps = tpdata.load_transponders(
+            str(SHARE / "abertis_transponders.json"))
+        self.tp_list = tps
+        self.tps = {tp.freq_khz: tp for tp in tps}
+        self.pnr = tpdata.PnrIndex.load(str(SHARE / "abertis_pnr.conf"))
+        self.fallback = tpdata.load_fallback_feeds(
+            str(SHARE / "fallback_feeds.json"))
+        self.astra = FakeAstra()
+        self.e2 = FakeE2()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _kwargs(self):
+        return {
+            "lamedb": self.lamedb, "manifest": self.manifest,
+            "conf": self.conf, "settle": 0, "astra": self.astra,
+            "parser": FakeParser(), "keys": FakeKeys(), "e2": self.e2,
+        }
+
+    def test_biss_extraction_with_scanned_namespace(self):
+        tp = self.tps[11302000]
+        scanned = [
+            ("11302H SID 0xcc6", "1:0:C:CC6:EA76:1:CE40000:0:0:0:"),
+            ("RNE 1", "1:0:1:64:EA76:1:CE40000:0:0:0:"),
+        ]
+        result = builder.extract_tp(tp, scanned, self.pnr, self.fallback, {},
+                                    **self._kwargs())
+        self.assertEqual(result.feeds_ok, [2270])
+        self.assertEqual(result.feeds_failed, [])
+        self.assertEqual(len(result.services), 1)
+        service, feed = result.services[0]
+        self.assertEqual(service.name, "tdp HD")
+        self.assertEqual(feed.key, "19103C655FDC9CD7")
+        self.assertEqual(feed.pmt_pid, 7270)
+        self.assertEqual(result.native,
+                         [("RNE 1", "1:0:1:64:EA76:1:CE40000:0:0:0:")])
+        with open(self.lamedb, "rb") as f:
+            data = f.read().lower()
+        self.assertIn(b"abertis pid 2270", data)
+        self.assertIn(b"00ce4000", data)
+        self.assertIn(b"c:1508de", data.replace(b" ", b""))
+
+    def test_unreachable_plp_cannot_publish_catalogue_entries(self):
+        class EmptyParser(object):
+            def parse_url(self, url, timeout=None, deadline=None,
+                          max_bytes=None):
+                return []
+
+        feed = tpdata.Feed(
+            pid=8008, sid=0x03F0, tsid=0xEA68, onid=0,
+            namespace=0x0CE4B128, data_pid=8008, pmt_pid=5008,
+            key="FE6566C9EB28697C", t2mi=True, plp=0, pnr=0,
+            t2mi_pid=4096)
+        old_settle = builder.T2MI_SETTLE
+        builder.T2MI_SETTLE = 0
+        try:
+            result = builder.extract_feeds(
+                [feed], lamedb=self.lamedb, manifest=self.manifest,
+                conf=self.conf, settle=0, astra=FakeAstra(),
+                parser=EmptyParser(), keys=FakeKeys(), e2=FakeE2(),
+                pnr=self.pnr)
+        finally:
+            builder.T2MI_SETTLE = old_settle
+        self.assertEqual(result.feeds_failed, [8008])
+        self.assertEqual(result.feeds_ok, [])
+        self.assertEqual(result.services, [])
+
+    def test_partial_scan_keeps_other_routes_and_replaces_old_service(self):
+        from Abertis import astracore, bouquet
+        from dataclasses import replace
+        feed = tpdata.Feed(2520, 3520, 60025, 1, 0xce40000, 2520)
+        other = replace(feed, pid=301, sid=1301, data_pid=301)
+        astracore.write_conf(self.conf, [feed, other])
+        astracore.write_conf(self.conf, [replace(feed, namespace=123)])
+        text = Path(self.conf).read_text()
+        self.assertIn('/pid301"', text)
+        self.assertEqual(text.count('/pid2520"'), 1)
+        svc = parser.Service(389, 1051, 8916, 0, 1, "Clan HD", "", 2501, 2502, 2500)
+        old = [("Clan HD", bouquet.service_ref(replace(svc, sid=509), replace(feed, pid=2035))),
+               ("Old", bouquet.service_ref(replace(svc, sid=508), feed)),
+               ("Other", bouquet.service_ref(replace(svc, sid=507), other))]
+        kept = bouquet.retained_entries(old, {2520}, self.conf)
+        self.assertEqual(kept, [old[-1]])
+
+    def test_same_channel_on_multiple_live_muxes_is_listed_once(self):
+        from Abertis import bouquet
+        from dataclasses import replace
+        feed = tpdata.Feed(2520, 3520, 60025, 1, 0xce40000, 2520)
+        svc = parser.Service(389, 1051, 8916, 0, 1, "Clan HD", "", 2501, 2502, 2500)
+        path = os.path.join(self.dir, "clan.tv")
+        bouquet.build_mixed_bouquet([(svc, feed), (replace(svc, sid=509, tsid=1109),
+                                     replace(feed, pid=2035))], [], path, "Test")
+        self.assertEqual(Path(path).read_text().count("#DESCRIPTION Clan HD"), 1)
+
+    def test_extract_retries_parse_once(self):
+        feed = tpdata.Feed(
+            pid=2270, sid=0x0CC6, tsid=0xEA76, onid=1,
+            namespace=0x0CE40000, data_pid=2270, pmt_pid=7270,
+            key="19103C655FDC9CD7")
+        result = builder.extract_feeds(
+            [feed], lamedb=self.lamedb, manifest=self.manifest,
+            conf=self.conf, settle=0, astra=FakeAstra(),
+            parser=FlakyParser(), keys=FakeKeys(), e2=FakeE2())
+        self.assertEqual(result.feeds_ok, [2270])
+        self.assertEqual(len(result.services), 1)
+
+    def test_t2mi_native_inner_passthrough(self):
+        tp = [t for t in self.tp_list
+              if t.freq_khz == 12149000 and t.is_id == 90][0]
+        self.assertEqual(tp.kind, "t2mi")
+        scanned = [
+            ("outer data", "1:0:C:1000:5A:110:5A0000:0:0:0:"),
+            ("Canale 5", "1:0:1:1:5A:110:5A0000:0:0:0:"),
+        ]
+        result = builder.extract_tp(tp, scanned, self.pnr, self.fallback, {},
+                                    **self._kwargs())
+        self.assertEqual(result.native, [("Canale 5", scanned[1][1])])
+        self.assertEqual(result.services, [])
+        self.assertFalse(self.astra.started)
+
+    def test_mis_native_passthrough(self):
+        tp = [t for t in self.tp_list if t.mode == "mis"][0]
+        scanned = [("Al Aoula", "1:0:1:1:1:1:104ABAC:0:0:0:"),
+                   ("2M NATIONAL HD", "1:0:1:2:1:1:104ABAC:0:0:0:")]
+        result = builder.extract_tp(tp, scanned, self.pnr, self.fallback, {},
+                                    **self._kwargs())
+        self.assertEqual(result.native, scanned)
+        self.assertFalse(self.astra.started)
+
+    def test_astra_conf_embeds_biss_key_without_oscam(self):
+        # The integrated BISS emulator is the shipped astra binary: the CW
+        # is applied to the streamserver input (#biss=), no OSCam involved.
+        from Abertis import astracore
+        feed = tpdata.Feed(
+            pid=2270, sid=0x0CC6, tsid=0xEA76, onid=1,
+            namespace=0x0CE40000, data_pid=2270, key="19103C655FDC9CD7")
+        conf = astracore.build_conf([feed])
+        self.assertIn("#biss=19103C655FDC9CD7", conf)
+        # Live 1.0.28 proof: BISS must be applied to the streamserver
+        # input BEFORE the decapsulator pipe; that chain yields the real
+        # SDT names (Canal Extremadura TV), while BISS-after-pipe or a
+        # plain passthrough only returns carrier placeholders.
+        self.assertIn('format = "pipe"', conf)
+        self.assertIn("scripts/abertis", conf)
+        self.assertLess(conf.index("#biss="), conf.index('format = "pipe"'))
+        feed_no_key = tpdata.Feed(
+            pid=2270, sid=0x0CC6, tsid=0xEA76, onid=1,
+            namespace=0x0CE40000, data_pid=2270, key=None)
+        conf_no_key = astracore.build_conf([feed_no_key])
+        self.assertNotIn("#biss=", conf_no_key)
+        self.assertIn('format = "pipe"', conf_no_key)
+
+    def test_t2mi_chain_pipe_then_decap(self):
+        # Live 12583 V UHD proof: the streamserver carries the Abertis
+        # common PLP.  The Titanium pipe must run first; its output has the
+        # T2-MI packets on pid 4096, which make_t2mi_decap finally turns
+        # into La 1/La 2/A3/Telecinco UHD.  The raw input gave 0 bit/s.
+        from Abertis import astracore
+        feed = tpdata.Feed(
+            pid=8008, sid=0x3F0, tsid=0xEA68, onid=0,
+            namespace=0x0CE4B128, data_pid=8008,
+            key="FE6566C9EB28697C", t2mi=True, plp=0, pnr=0,
+            t2mi_pid=4096)
+        conf = astracore.build_conf([feed])
+        self.assertIn("#biss=FE6566C9EB28697C", conf)
+        self.assertIn('format = "pipe"', conf)
+        self.assertIn("scripts/abertis 8008", conf)
+        self.assertIn("make_t2mi_decap", conf)
+        self.assertIn('input = "http://0.0.0.0:9997/abertis/pid8008"',
+                      conf)
+        self.assertIn("plp = 0", conf)
+        self.assertIn("pid = 4096", conf)
+        self.assertIn("/abertis/pid8008plp0", conf)
+        self.assertLess(conf.index("#biss="), conf.index('format = "pipe"'))
+        self.assertLess(conf.index('format = "pipe"'),
+                        conf.index("make_t2mi_decap"))
+
+    def test_biss_mode_first_when_key_present(self):
+        feed = tpdata.Feed(
+            pid=2270, sid=0x0CC6, tsid=0xEA76, onid=1,
+            namespace=0x0CE40000, data_pid=2270, pmt_pid=7270,
+            key="19103C655FDC9CD7")
+        result = builder.extract_feeds(
+            [feed], lamedb=self.lamedb, manifest=self.manifest,
+            conf=self.conf, settle=0, astra=FakeAstra(),
+            parser=FakeParser(), keys=FakeKeys(), e2=FakeE2())
+        self.assertEqual(result.feeds_ok, [2270])
+        self.assertEqual(len(result.ok_feeds), 1)
+        self.assertIs(result.ok_feeds[0].use_biss, True)
+
+    def test_plain_mode_without_key(self):
+        feed = tpdata.Feed(
+            pid=2270, sid=0x0CC6, tsid=0xEA76, onid=1,
+            namespace=0x0CE40000, data_pid=2270, pmt_pid=7270,
+            key=None)
+        result = builder.extract_feeds(
+            [feed], lamedb=self.lamedb, manifest=self.manifest,
+            conf=self.conf, settle=0, astra=FakeAstra(),
+            parser=FakeParser(), keys=FakeKeys(), e2=FakeE2())
+        self.assertEqual(result.feeds_ok, [2270])
+        self.assertIs(result.ok_feeds[0].use_biss, False)
+
+    def test_extract_does_not_need_oscam(self):
+        class ExplodingKeys(object):
+            def active_oscam(self):
+                raise AssertionError("oscam must not be queried")
+
+        feed = tpdata.Feed(
+            pid=2270, sid=0x0CC6, tsid=0xEA76, onid=1,
+            namespace=0x0CE40000, data_pid=2270, pmt_pid=7270,
+            key="19103C655FDC9CD7")
+        result = builder.extract_feeds(
+            [feed], lamedb=self.lamedb, manifest=self.manifest,
+            conf=self.conf, settle=0, astra=FakeAstra(),
+            parser=FakeParser(), keys=ExplodingKeys(), e2=FakeE2())
+        self.assertEqual(result.feeds_ok, [2270])
+        self.assertEqual(len(result.services), 1)
+
+    def test_extract_dedupes_same_service_from_two_feeds(self):
+        class SameParser(object):
+            def parse_url(self, url, timeout=None, deadline=None, max_bytes=None):
+                return [parser.Service(
+                    sid=380, tsid=0x41B, onid=0x22D4, namespace=0,
+                    service_type=1, name="tdp HD", provider="RTVE",
+                    vpid=4001, apid=4002, pmt_pid=4000)]
+
+        feeds = [
+            tpdata.Feed(pid=2270, sid=0x0CC6, tsid=0xEA76, onid=1,
+                        namespace=0x0CE40000, data_pid=2270, pmt_pid=7270,
+                        key="19103C655FDC9CD7"),
+            tpdata.Feed(pid=2050, sid=0x0BEA, tsid=0xEA74, onid=1,
+                        namespace=0x0CE40000, data_pid=2050, pmt_pid=7050,
+                        key="19103C655FDC9CD7"),
+        ]
+        result = builder.extract_feeds(
+            feeds, lamedb=self.lamedb, manifest=self.manifest,
+            conf=self.conf, settle=0, astra=FakeAstra(),
+            parser=SameParser(), keys=FakeKeys(), e2=FakeE2())
+        self.assertEqual(result.feeds_ok, [2270, 2050])
+        self.assertEqual(len(result.services), 1)
+
+    def test_mixed_bouquet_dedupes_by_identity(self):
+        from Abertis import bouquet as bq_mod
+        svc = parser.Service(
+            sid=380, tsid=0x41B, onid=0x22D4, namespace=0, service_type=1,
+            name="tdp HD", provider="RTVE", vpid=4001, apid=4002, pmt_pid=4000)
+        feed_a = tpdata.Feed(pid=2270, sid=0x0CC6, tsid=0xEA76, onid=1,
+                             namespace=0, data_pid=2270)
+        feed_b = tpdata.Feed(pid=2050, sid=0x0BEA, tsid=0xEA74, onid=1,
+                             namespace=0, data_pid=2050)
+        path = os.path.join(self.dir, "bq.tv")
+        bq_mod.build_mixed_bouquet(
+            [(svc, feed_a), (svc, feed_b)],
+            [("tdp HD", "1:0:1:17C:41B:22D4:0:0:0:0:http%3a//x:tdp HD")],
+            path, "TEST")
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        self.assertEqual(text.count("#SERVICE"), 1)
+
+    def test_mixed_bouquet_sorted_by_quality(self):
+        from Abertis import bouquet as bq_mod
+        feed = tpdata.Feed(pid=8008, sid=0x3F0, tsid=0xEA68, onid=0,
+                           namespace=0x0CE4B128, data_pid=8008)
+        base = dict(tsid=0x41B, onid=0x22D4, namespace=0, vpid=None,
+                    apid=None, pmt_pid=None, provider="")
+        services = [
+            (parser.Service(sid=4, service_type=2, name="R1 Radio", **base),
+             feed),
+            (parser.Service(sid=3, service_type=1, name="SD Channel", **base),
+             feed),
+            (parser.Service(sid=2, service_type=0x19, name="La 1 HD", **base),
+             feed),
+            (parser.Service(sid=1, service_type=1, name="La 1 UHD", **base),
+             feed),
+        ]
+        native = [
+            ("12583V SID 0xfffe", "1:0:C:FFFE:EA68:0:CE4B128:0:0:0:"),
+            ("RNE Radio", "1:0:2:61A85:EA68:0:CE4B128:0:0:0:"),
+            ("La 2 UHD", "1:0:1:9C41:EA68:0:CE4B128:0:0:0:"),
+        ]
+        path = os.path.join(self.dir, "sorted.tv")
+        bq_mod.build_mixed_bouquet(services, native, path, "TEST")
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        self.assertNotIn("FFFE", text)
+        order = [line.split(" ", 1)[1] for line in text.splitlines()
+                 if line.startswith("#DESCRIPTION")]
+        self.assertEqual(order[0], "La 1 UHD")
+        self.assertEqual(order[1], "La 2 UHD")
+        self.assertIn("La 1 HD", order)
+        self.assertIn("SD Channel", order)
+        self.assertIn("R1 Radio", order)
+        self.assertLess(order.index("La 1 HD"), order.index("SD Channel"))
+        self.assertLess(order.index("SD Channel"), order.index("R1 Radio"))
+
+    def test_service_name_falls_back_to_scan_name(self):
+        from Abertis import bouquet as bq_mod
+        svc = parser.Service(
+            sid=3284, tsid=60022, onid=0, namespace=0, service_type=2,
+            name="", provider="", vpid=None, apid=None, pmt_pid=7284)
+        feed = tpdata.Feed(pid=2284, sid=0x0CD4, tsid=0xEA76, onid=1,
+                           namespace=0x0CE40000, data_pid=2284,
+                           scan_name="HS127.84")
+        self.assertEqual(bq_mod._service_name(svc, feed), "HS127.84")
+        ref = bq_mod.service_ref(svc, feed)
+        self.assertTrue(ref.endswith(":HS127.84"))
+        named = parser.Service(
+            sid=3284, tsid=60022, onid=0, namespace=0, service_type=2,
+            name="Real Name", provider="", vpid=None, apid=None,
+            pmt_pid=7284)
+        self.assertEqual(bq_mod._service_name(named, feed), "Real Name")
+
+    def test_auto_detect_feeds_from_lamedb(self):
+        with open(self.lamedb, "w", encoding="utf-8") as f:
+            f.write(
+                "eDVB services /1/\ntransponders\n/\nservices\n"
+                "0cc6:00ce4000:ea76:0001:1:0\n"
+                "Abertis PID 2270\n"
+                "p:ABERTIS,c:031fff,c:1508de,c:197270,C:2600,f:1\n"
+                "end\n")
+        feeds = builder.auto_detect_feeds(
+            lamedb=self.lamedb, pnr=self.pnr, fallback=self.fallback,
+            cw_by_sid={})
+        self.assertEqual([f.pid for f in feeds], [2270])
+        self.assertEqual(feeds[0].sid, 0x0CC6)
+        self.assertEqual(feeds[0].key, "19103C655FDC9CD7")
+
+
+def _ts_packet(pid, payload, pusi=True):
+    data = (b"\x00" if pusi else b"") + payload
+    header = bytes([0x47, (0x40 if pusi else 0x00) | ((pid >> 8) & 0x1F),
+                    pid & 0xFF, 0x10])
+    packet = header + data
+    return packet + b"\xff" * (188 - len(packet))
+
+
+def _pat_section(program, pmt_pid, tsid=0x2D85):
+    body = struct.pack(">H", tsid)
+    body += b"\xc1\x00\x00"
+    body += struct.pack(">HH", program, 0xE000 | pmt_pid)
+    body += b"\x00\x00\x00\x00"
+    return b"\x00" + struct.pack(">H", len(body)) + body
+
+
+def _pmt_section(program, pcr_pid, streams):
+    body = struct.pack(">H", program)
+    body += b"\xc1\x00\x00"
+    body += struct.pack(">H", pcr_pid)
+    body += struct.pack(">H", 0)
+    for stream_type, pid in streams:
+        body += bytes([stream_type]) + struct.pack(">H", pid) + struct.pack(">H", 0)
+    body += b"\x00\x00\x00\x00"
+    return b"\x02" + struct.pack(">H", len(body)) + body
+
+
+def _sdt_section(services, tsid=0x2D85, onid=0x012D):
+    body = struct.pack(">H", tsid)
+    body += b"\xC1\x00\x00"
+    body += struct.pack(">H", onid)
+    body += b"\x00"
+    for sid, stype, provider, name in services:
+        inner = bytes([stype, len(provider)]) + provider + bytes([len(name)]) + name
+        desc = b"\x48" + bytes([len(inner)]) + inner
+        body += struct.pack(">H", sid) + b"\xFC" + struct.pack(">H", len(desc)) + desc
+    body += b"\x00\x00\x00\x00"
+    return b"\x42" + struct.pack(">H", len(body)) + body
+
+
+class TestParserCodecs(unittest.TestCase):
+    def test_private_audio_radio_uses_live_audio_pid_and_radio_ref(self):
+        from Abertis import bouquet
+        ts = _ts_packet(0, _pat_section(40005, 100))
+        ts += _ts_packet(100, _pmt_section(40005, 2021, [(0x06, 2022)]))
+        ts += _ts_packet(17, _sdt_section([(40005, 10, b"RTVE", b"RNE")]))
+        ts += _ts_packet(2022, b"\x00\x01\xbd")
+        service, = parser.parse_url("test", opener=lambda *_: io.BytesIO(ts))
+        self.assertEqual(service.apid, 2022)
+        feed = tpdata.Feed(8008, 1008, 60008, 0, 0xce4b127, 8008)
+        self.assertTrue(bouquet.service_ref(service, feed).startswith("1:0:2:"))
+
+    def test_live_capture_rejects_video_advertised_but_not_carried(self):
+        ts = _ts_packet(0, _pat_section(389, 100))
+        ts += _ts_packet(100, _pmt_section(389, 2501, [(0x1B, 2501)]))
+        ts += _ts_packet(17, _sdt_section([(389, 1, b"RTVE", b"Clan HD")]))
+        ts += _ts_packet(17, _sdt_section([(389, 1, b"Other", b"Wrong")], tsid=123))
+        self.assertEqual(parser.parse_url("test", opener=lambda *_: io.BytesIO(ts)), [])
+        ts += _ts_packet(2501, b"\x00\x01\xe0")
+        services = parser.parse_url("test", opener=lambda *_: io.BytesIO(ts))
+        self.assertEqual([s.name for s in services], ["Clan HD"])
+
+    def test_vcodec_acodec_from_pmt(self):
+        ts = _ts_packet(0, _pat_section(0x1E4, 0x12D))
+        ts += _ts_packet(0x12D, _pmt_section(
+            0x1E4, 0x12D, [(0x1B, 0x12D), (0x0F, 0x12E)]))
+        ts += _ts_packet(0x11, _sdt_section([(0x1E4, 1, b"RTVE", b"La 1 HD")]))
+        services = parser.parse_ts(ts)
+        self.assertEqual(len(services), 1)
+        self.assertEqual(services[0].vcodec, "H264")
+        self.assertEqual(services[0].acodec, "AAC")
+
+    def test_deadline_window_starts_at_first_chunk(self):
+        ts = _ts_packet(0, _pat_section(0x1E4, 0x12D))
+        ts += _ts_packet(0x12D, _pmt_section(0x1E4, 0x12E, [(0x02, 0x12E)]))
+        ts += _ts_packet(0x12E, b"\x00\x01\xe0")
+        ts += _ts_packet(0x11, _sdt_section([(0x1E4, 1, b"RTVE", b"La 1 HD")]))
+        services = parser.parse_url(
+            "http://x/stream", opener=lambda u, t: io.BytesIO(ts), deadline=0)
+        self.assertEqual(len(services), 1)
+        self.assertEqual(services[0].name, "La 1 HD")
+
+
+if __name__ == "__main__":
+    unittest.main()

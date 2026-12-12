@@ -1,0 +1,5 @@
+* text=auto eol=lf
+runtime/** binary
+TitaniumAbertis/usr/lib/titaniumabertis/** binary
+**/abertis binary
+**/t2mi_decap binary
