@@ -2,11 +2,8 @@
 # Abertis / T2Mi Scanner for OpenATV. Run as root on the receiver.
 set -eu
 
-version=1.1.1
+repo=prof-abdo/Abertis-T2Mi-Scanner
 package=enigma2-plugin-systemplugins-titaniumabertis
-file="${package}_${version}_all.ipk"
-url="https://github.com/prof-abdo/Abertis-T2Mi-Scanner/releases/download/v${version}/${file}"
-sha256=60d08545016f1207cb0bf59032bb8f97d75a393f24e2f82252d7cca37684b65b
 
 fail() { echo "Abertis / T2Mi Scanner: $*" >&2; exit 1; }
 idle() {
@@ -14,7 +11,7 @@ idle() {
 }
 
 [ "$(id -u)" = 0 ] || fail "Run as root."
-for cmd in opkg wget sha256sum mktemp; do
+for cmd in opkg wget python3 sha256sum mktemp; do
     command -v "$cmd" >/dev/null || fail "Missing command: $cmd"
 done
 [ -d /usr/lib/enigma2/python/Plugins/SystemPlugins ] || fail "OpenATV Enigma2 required."
@@ -23,6 +20,31 @@ case "$(uname -m)" in
     *) fail "Unsupported receiver architecture." ;;
 esac
 idle
+# Resolve the version and checksum together so a new release during the
+# download cannot change which file is verified.
+echo "Checking the latest stable Abertis / T2Mi Scanner release..."
+release=$(wget -q -T 30 -t 2 -O - "https://api.github.com/repos/$repo/releases/latest" |
+    python3 -c '
+import json, re, sys
+try:
+    release = json.load(sys.stdin)
+    tag = re.fullmatch(r"v([0-9]+\.[0-9]+\.[0-9]+)", release["tag_name"])
+    if not tag or release.get("prerelease") or release.get("draft"):
+        sys.exit(1)
+    version = tag.group(1)
+    name = sys.argv[1] + "_" + version + "_all.ipk"
+    asset, = [a for a in release["assets"] if a["name"] == name]
+    digest = re.fullmatch(r"sha256:([0-9a-f]{64})", asset["digest"])
+    if not digest:
+        sys.exit(1)
+    print(version, digest.group(1))
+except (KeyError, TypeError, ValueError):
+    sys.exit(1)
+' "$package") || fail "Could not verify the latest GitHub release. Try again later."
+version=${release% *}
+sha256=${release#* }
+file="${package}_${version}_all.ipk"
+url="https://github.com/$repo/releases/download/v${version}/${file}"
 installed=$(opkg list-installed "$package" | awk -v pkg="$package" '$1 == pkg { print $3; exit }')
 if [ -n "$installed" ] && opkg compare-versions "$installed" '>=' "$version"; then
     echo "Abertis / T2Mi Scanner $installed already installed."

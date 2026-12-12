@@ -5,7 +5,9 @@ each satellite, sorted by UHD, HD, SD and radio.
 
 ## Installation
 
-Run as root on the receiver:
+Run the same command as root for a fresh install or an update. It selects
+the latest stable GitHub release, checks the IPK's SHA-256 before installation
+and skips installation if the same or a newer version is already installed:
 
 ```sh
 wget -qO- https://raw.githubusercontent.com/prof-abdo/Abertis-T2Mi-Scanner/main/installer.sh | /bin/sh
