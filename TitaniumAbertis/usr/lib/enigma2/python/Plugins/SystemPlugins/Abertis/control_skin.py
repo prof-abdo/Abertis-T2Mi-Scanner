@@ -2,7 +2,9 @@
 from xml.etree import ElementTree as ET
 
 from Components.MenuList import MenuList
+from Components.Label import Label
 from .config import PLUGIN_DIR
+from .language import tr
 
 NIGHT = "#071222"
 PANEL = "#10243b"
@@ -79,7 +81,7 @@ class Layout:
         self.box(x, y, width, 54, STRIP)
         for title, offset in columns:
             if title:
-                self.caption(title, x + offset, y, width - offset, 54, 24, SOFT)
+                self.text("col_%d" % offset, x + offset, y, width - offset, 54, 24, SOFT)
         self.node("widget", x, y + 54, width, rows * step, name=name,
                   font="Regular;28", itemHeight=str(step), enableWrapAround="1",
                   backgroundColor=PANEL, foregroundColor=WHITE,
@@ -90,9 +92,25 @@ class Layout:
         return ET.tostring(self.root, encoding="unicode")
 
 
+def menu():
+    s = Layout("AbertisMenuScreen", buttons=2)
+    s.node("widget", 60, 220, 810, 480, name="items", font="Bold;36",
+           itemHeight="120", enableWrapAround="1", backgroundColor=PANEL,
+           foregroundColor=WHITE, backgroundColorSelected=CYAN,
+           foregroundColorSelected=NIGHT, scrollbarMode="showNever")
+    s.box(900, 220, 960, 480, PANEL)
+    s.box(900, 220, 960, 5, CYAN, depth=2)
+    s.text("heading", 950, 264, 860, 74, 44, CYAN, bold=True)
+    s.node("widget", 950, 364, 860, 300, name="description", font="Regular;32",
+           foregroundColor=WHITE, transparent="1", zPosition="4")
+    s.text("status", 60, 750, 1800, 112, 32, GOLD, "center")
+    return s.xml()
+
+
 def satellite():
     s = Layout("AbertisSatSelectScreen")
-    s.text("info_lbl", 60, 142, 1800, 58, 29, SOFT)
+    s.text("info_lbl", 60, 142, 1420, 58, 29, SOFT)
+    s.text("menu_hint", 1490, 142, 370, 58, 26, CYAN, "right")
     s.table("sat_list", 60, 220, 9)
     s.box(1270, 220, 590, 702, PANEL)
     s.image("orbit", 1270, 220, 590, 344)
@@ -160,12 +178,15 @@ def scanner():
 
 def table_list(screen, name):
     """Keep plain string navigation on images lacking native multi-content."""
+    columns, width, step = LISTS[name]
+    for title, offset in columns:
+        if title:
+            screen["col_%d" % offset] = Label(tr(title))
     try:
         from enigma import eListboxPythonMultiContent, gFont, RT_VALIGN_CENTER, RT_HALIGN_CENTER
         from Components.MultiContent import MultiContentEntryText
     except ImportError:
         return MenuList([])
-    columns, width, step = LISTS[name]
     sx, sy = screen.ui_scale
     widget = MenuList([], content=eListboxPythonMultiContent)
     widget.l.setItemHeight(round(step * sy))

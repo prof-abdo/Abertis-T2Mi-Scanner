@@ -261,7 +261,7 @@ class TestScreens(unittest.TestCase):
                 size = desktop.return_value.size.return_value
                 size.width.return_value = width
                 size.height.return_value = height
-                for cls in (m.AbertisSatSelectScreen, m.AbertisScannerScreen,
+                for cls in (m.AbertisMenuScreen, m.AbertisSatSelectScreen, m.AbertisScannerScreen,
                             m.AbertisTpManagerScreen, m.AbertisTpEditorScreen):
                     screen = Mock(skin=cls.skin)
                     m._fit_skin(screen)
@@ -281,16 +281,63 @@ class TestScreens(unittest.TestCase):
                         y = int(button.get("position").split(",")[1])
                         self.assertGreaterEqual(y, height * .85)
 
+    def test_menu_language_persists_and_refreshes_satellite_labels(self):
+        from unittest.mock import patch
+        from Abertis import language
+        with tempfile.TemporaryDirectory() as folder, patch.object(self.config, "BASE_DIR", folder):
+            session = FakeSession()
+            screen = self.screen_mod.AbertisSatSelectScreen(session)
+            screen._menu()
+            menu = session.opened[-1][0](session)
+            self.assertEqual(len(menu["items"]._list), 4)
+            for index, (code, label) in enumerate(zip(("EN", "FR", "AR", "DE"),
+                                                     ("Close", "Fermer", "إغلاق", "Schließen"))):
+                menu["items"].setCurrentIndex(2)
+                menu.select()
+                menu["items"].setCurrentIndex(index)
+                menu.select()
+                language.load()
+                screen._menu_closed()
+                self.assertEqual(language.code, code)
+                self.assertEqual(screen["key_red"].text, label)
+        language.load()
+
     def test_update_switch_persists_across_opens(self):
         from unittest.mock import patch
-        with patch.object(self.config, "BASE_DIR", self.tmp.name):
+        with tempfile.TemporaryDirectory() as folder, patch.object(self.config, "BASE_DIR", folder):
             for current in ("ON", "OFF"):
-                screen = self.screen_mod.AbertisSatSelectScreen(FakeSession())
-                index = next(i for i, row in enumerate(screen.rows) if row[1] == "updates")
-                self.assertIn(current, screen.rows[index][0])
-                screen["sat_list"].setCurrentIndex(index)
-                screen._on_ok()
-            self.assertIn("ON", screen.rows[index][0])
+                menu = self.screen_mod.AbertisMenuScreen(FakeSession())
+                menu["items"].setCurrentIndex(3)
+                menu.select()
+                self.assertIn(current, menu["items"]._list[1])
+                menu["items"].setCurrentIndex(1)
+                menu.select()
+            self.assertIn("ON", menu["items"]._list[1])
+
+    def test_manual_update_works_with_auto_off_and_respects_scan_lock(self):
+        from unittest.mock import Mock, patch
+        from Abertis import updates
+        session, console, timer = Mock(), Mock(), Mock()
+        session.nav.getRecordings.return_value = []
+        with tempfile.TemporaryDirectory() as folder, patch.object(self.config, "BASE_DIR", folder), \
+                patch.object(self.config, "SCAN_LOCK", str(Path(folder) / "scan")):
+            updates.toggle()
+            updater = updates.Updater(session, timer, console)
+            updater.opened = True
+            results = []
+            updater.check(results.append)
+            command, done = console.ePopen.call_args.args
+            staged = Path(command[-1]) / "scanner.ipk"
+            staged.write_bytes(b"test")
+            Path(self.config.SCAN_LOCK).touch()
+            done("", 0, [])
+            self.assertEqual(console.ePopen.call_count, 1)
+            self.assertEqual(results, ["busy"])
+            Path(self.config.SCAN_LOCK).unlink()
+            updater.check(results.append)
+            console.ePopen.call_args.args[1]("", 0, [])
+            self.assertEqual(results[-1], "latest")
+            timer.startLongTimer.assert_not_called()
 
     def test_recording_started_during_update_download_defers_install(self):
         from unittest.mock import Mock, patch
@@ -535,7 +582,7 @@ class TestScreens(unittest.TestCase):
     def test_sat_select_screen_instantiates(self):
         screen = self.screen_mod.AbertisSatSelectScreen(FakeSession())
         self.assertEqual([r[1] for r in screen.rows[len(screen.groups):]],
-                         ["auto", "sync", "updates", "toggleall"])
+                         ["auto", "sync", "toggleall"])
         self.assertTrue(screen.rows[0][0].startswith("[ ]") or
                         screen.rows[0][0].startswith("[x]"))
 

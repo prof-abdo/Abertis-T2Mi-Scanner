@@ -12,11 +12,8 @@ import os
 import threading
 import time
 
-try:
-    _
-except NameError:
-    def _(text):
-        return text
+from . import language
+from .language import tr as _
 
 from Components.ActionMap import ActionMap
 from Components.ConfigList import ConfigListScreen
@@ -27,6 +24,7 @@ def getConfigListEntry(text, configelement):
     # (text, element) tuple is exactly what ConfigListScreen expects.
     return (text, configelement)
 from Components.Label import Label
+from Components.MenuList import MenuList
 from Components.ProgressBar import ProgressBar
 from Components.config import (ConfigInteger, ConfigSelection, ConfigText,
                                ConfigYesNo)
@@ -109,15 +107,15 @@ def build_sat_rows(groups, selection, signal_summary=None):
             tpdata.sat_name(orb).ljust(14), len(tps), pid_count, kinds),
             "sat", orb))
     mark = "[x]" if selection.auto else "[ ]"
-    rows.append(("%s Auto-Detect Data PIDs from lamedb (All)" % mark,
+    rows.append(("%s %s" % (mark, _("Find data PIDs in lamedb")),
                  "auto", None))
-    rows.append(("Sync transponders from Enosat (online)", "sync", None))
+    rows.append((_("Sync Enosat"), "sync", None))
     if signal_summary:
         locked_count, total_count = signal_summary
-        toggle_label = "Toggle All satellites — %d/%d TPs locked" % (
+        toggle_label = _("Select or clear the full list") + " — %d/%d TPs locked" % (
             locked_count, total_count)
     else:
-        toggle_label = "Toggle All satellites"
+        toggle_label = _("Select or clear the full list")
     rows.append((toggle_label, "toggleall", None))
     return rows
 
@@ -247,6 +245,118 @@ def _fit_skin(screen):
     screen.skin = ET.tostring(root, encoding="unicode")
 
 
+class AbertisMenuScreen(Screen):
+    skin = ui.menu()
+    sections = ("About", "Version", "Language", "Update")
+
+    def __init__(self, session):
+        Screen.__init__(self, session)
+        _fit_skin(self)
+        self.waiting = False
+        self["items"] = MenuList([])
+        for name in ("hdr_title", "session_badge", "key_red", "key_green",
+                     "heading", "description", "status"):
+            self[name] = Label("")
+        self["items"].onSelectionChanged.append(self.preview)
+        self["actions"] = ActionMap(
+            ["OkCancelActions", "DirectionActions", "ColorActions", "MenuActions"],
+            {"ok": self.select, "green": self.select, "cancel": self.back,
+             "red": self.back, "menu": self.back,
+             "up": lambda: self.move(-1), "down": lambda: self.move(1)}, prio=-1)
+        self.onLayoutFinish.append(self.focus_items)
+        self.show_page("Settings")
+
+    def focus_items(self):
+        self["items"].enableAutoNavigation(False)
+        self.setFocus(self["items"])
+        self.preview()
+
+    def move(self, step):
+        if not self.waiting:
+            _list_move(self, "items", step)
+
+    def show_page(self, page, index=0):
+        self.page = page
+        if page == "Language":
+            rows = ["%s     %s" % item for item in language.LANGUAGES.items()]
+            index = list(language.LANGUAGES).index(language.code)
+        elif page == "Update":
+            rows = [_("Update now"), _("Auto updates") + "   " + _("ON" if updates.enabled() else "OFF")]
+        else:
+            rows = [_(key) for key in self.sections]
+        self["hdr_title"].setText(_(page))
+        self["session_badge"].setText("Abertis / T2Mi Scanner")
+        self["key_red"].setText(_("Back"))
+        self["key_green"].setText(_("Select"))
+        self["status"].setText("")
+        self["items"].setList(["   " + row for row in rows])
+        self["items"].setCurrentIndex(index)
+        self.preview()
+
+    def preview(self):
+        index = self["items"].getCurrentIndex()
+        if index < 0 or index >= (2 if self.page == "Update" else 4):
+            return
+        if self.page == "Language":
+            heading = list(language.LANGUAGES.values())[index]
+            text = _("Plugin language only")
+        elif self.page == "Update":
+            heading = _("Auto updates" if index else "Update now")
+            text = _("Check daily when idle." if index else "Install the latest stable release from GitHub.")
+        else:
+            heading = _(self.sections[index])
+            text = ("Abertis / T2Mi Scanner\n\n" +
+                    _("Scan Abertis, T2-MI and multistream services on OpenATV and save them in Favourites."),
+                    _("Running version") + "   " + __version__,
+                    language.LANGUAGES[language.code] + "\n\n" + _("Plugin language only"),
+                    _("Update now") + "\n\n" + _("Auto updates") + "   " +
+                    _("ON" if updates.enabled() else "OFF"))[index]
+        self["heading"].setText(heading)
+        self["description"].setText(text)
+
+    def back(self):
+        if self.waiting:
+            return
+        if self.page == "Settings":
+            self.close()
+        else:
+            self.show_page("Settings", self.sections.index(self.page))
+
+    def select(self):
+        if self.waiting:
+            return
+        index = self["items"].getCurrentIndex()
+        try:
+            if self.page == "Settings":
+                if index < 2:
+                    self.session.open(MessageBox, self["description"].getText(), MessageBox.TYPE_INFO)
+                else:
+                    self.show_page(self.sections[index])
+            elif self.page == "Language":
+                language.save(list(language.LANGUAGES)[index])
+                self.back()
+            elif index == 1:
+                updates.toggle()
+                self.show_page("Update", 1)
+            elif updates.current:
+                self.waiting = True
+                self["status"].setText(_("Checking for updates..."))
+                updates.current.check(self.update_result)
+            else:
+                self.update_result("error")
+        except OSError:
+            self["status"].setText(_("Cannot save settings."))
+
+    def update_result(self, result):
+        self.waiting = False
+        self["status"].setText(_({
+            "latest": "Already up to date.",
+            "installed": "Update installed. Restart the GUI.",
+            "busy": "Receiver busy. Try again later.",
+            "error": "Update failed. Please try again.",
+        }[result]))
+
+
 class AbertisSatSelectScreen(Screen):
     skin = ui.satellite()
 
@@ -271,15 +381,14 @@ class AbertisSatSelectScreen(Screen):
         self._tester_cleanup_registered = False
         self.rows = []
         self["hdr_title"] = Label("Abertis / T2Mi Scanner")
-        self["session_badge"] = Label(_("Satellite selection"))
+        self["session_badge"] = Label("")
+        self["menu_hint"] = Label("")
         self["sat_list"] = ui.table_list(self, "sat_list")
         for field in ("info_lbl", "tip_lbl", "orbit_pos", "orbit_name", "orbit_detail"):
             self[field] = Label("")
         self["sat_list"].onSelectionChanged.append(self._preview)
-        self["key_red"] = Label(_("Close"))
-        self["key_green"] = Label(_("Scan"))
-        self["key_yellow"] = Label(_("Test Signal"))
-        self["key_blue"] = Label(_("TP Manager"))
+        for key, color in ui.REMOTE:
+            self["key_" + key] = Label("")
         try:
             self["sat_list"].enableAutoNavigation(False)
         except Exception:
@@ -292,7 +401,7 @@ class AbertisSatSelectScreen(Screen):
                 "green": self._on_scan,
                 "yellow": self._start_signal_test,
                 "blue": self._on_manager,
-                "menu": self._on_manager,
+                "menu": self._menu,
                 "left": self._cycle_row,
                 "right": self._cycle_row,
                 "up": lambda: _list_move(self, "sat_list", -1),
@@ -301,6 +410,23 @@ class AbertisSatSelectScreen(Screen):
         self._sync_worker = None
         self._sync_timer = None
         self.onLayoutFinish.append(self._focus_sat_list)
+        self._menu_closed()
+
+    def _menu(self):
+        if self._tester or self._sync_worker:
+            self.session.open(MessageBox, _("Receiver busy. Try again later."), MessageBox.TYPE_INFO)
+            return
+        self.session.openWithCallback(self._menu_closed, AbertisMenuScreen)
+
+    def _menu_closed(self, *args):
+        self["session_badge"].setText(_("Satellite selection"))
+        self["menu_hint"].setText("MENU   " + _("Settings"))
+        for title, offset in ui.SAT:
+            if title:
+                self["col_%d" % offset].setText(_(title))
+        for key, title in zip(("red", "green", "yellow", "blue"),
+                              ("Close", "Scan", "Test Signal", "TP Manager")):
+            self["key_" + key].setText(_(title))
         self._refresh()
 
     def _focus_sat_list(self):
@@ -320,8 +446,6 @@ class AbertisSatSelectScreen(Screen):
         self.rows = build_sat_rows(
             self.groups, self.selection,
             signal_summary=getattr(self, "_signal_summary", None))
-        self.rows.insert(-1, ("Auto updates: %s" % ("ON" if updates.enabled() else "OFF"),
-                              "updates", None))
         lst = self["sat_list"]
         index = max(0, min(lst.getCurrentIndex(), len(self.rows) - 1))
         items = []
@@ -359,12 +483,9 @@ class AbertisSatSelectScreen(Screen):
             name, detail = {
                 "auto": (_("Auto-detect"), _("Find data PIDs in lamedb")),
                 "sync": (_("Enosat"), _("Update transponders online")),
-                "updates": (_("Auto updates"), _("Installed version: %s") % __version__),
                 "toggleall": (_("All satellites"), _("Select or clear the full list")),
             }[kind]
             tip = _("OK   Apply")
-            if kind == "updates":
-                tip = _("OK   Disable") if updates.enabled() else _("OK   Enable")
         for key, value in zip(("orbit_pos", "orbit_name", "orbit_detail", "tip_lbl"),
                               (heading, name, detail, tip)):
             self[key].setText(value)
@@ -409,13 +530,6 @@ class AbertisSatSelectScreen(Screen):
             self.selection.toggle_orb(orb)
         elif kind == "auto":
             self.selection.auto = not self.selection.auto
-        elif kind == "updates":
-            try:
-                updates.toggle()
-            except OSError as exc:
-                self.session.open(MessageBox, str(exc), MessageBox.TYPE_ERROR)
-            self._refresh()
-            return
         elif kind == "toggleall":
             self._on_toggle_all()
             return
@@ -490,13 +604,13 @@ class AbertisSatSelectScreen(Screen):
     def _on_signal_progress(self, tp, index, total, locked, snr_pct):
         try:
             if locked is None:
-                text = "Signal test %d/%d: %s — tuning..." % (
+                text = _("Signal test %d/%d: %s — tuning...") % (
                     index + 1, total, tp.name)
             elif locked:
-                text = "Signal test %d/%d: %s — LOCK SNR %d%%" % (
+                text = _("Signal test %d/%d: %s — LOCK SNR %d%%") % (
                     index + 1, total, tp.name, snr_pct)
             else:
-                text = "Signal test %d/%d: %s — no lock (SNR %d%%)" % (
+                text = _("Signal test %d/%d: %s — no lock (SNR %d%%)") % (
                     index + 1, total, tp.name, snr_pct)
             self["info_lbl"].setText(text)
         except Exception:
@@ -519,7 +633,7 @@ class AbertisSatSelectScreen(Screen):
             self._tester = None
             self.session.open(
                 MessageBox,
-                _("Signal test failed:\n%s" % error),
+                _("Signal test failed:\n%s") % error,
                 MessageBox.TYPE_ERROR)
             return
         self._tester_timer = eTimer()
@@ -543,7 +657,7 @@ class AbertisSatSelectScreen(Screen):
         if tester.error:
             self.session.open(
                 MessageBox,
-                _("Signal test failed:\n%s" % tester.error),
+                _("Signal test failed:\n%s") % tester.error,
                 MessageBox.TYPE_ERROR)
             self._refresh()
             return
@@ -576,8 +690,8 @@ class AbertisSatSelectScreen(Screen):
         self.session.open(
             MessageBox,
             _("Signal test finished:\n%d/%d transponders locked.\n"
-              "Only locked TPs will be scanned." % (
-                  len(locked_keys), len(tester.results))),
+              "Only locked TPs will be scanned.") % (
+                  len(locked_keys), len(tester.results)),
             MessageBox.TYPE_INFO)
 
     def _cleanup_tester(self):
@@ -624,7 +738,7 @@ class AbertisSatSelectScreen(Screen):
             _log("enosat sync failed: %s" % (worker.error or "no result"))
             self.session.open(
                 MessageBox,
-                _("Enosat sync failed:\n%s" % (worker.error or "unknown error")),
+                _("Enosat sync failed:\n%s") % (worker.error or "unknown error"),
                 MessageBox.TYPE_ERROR)
             return
         added, updated, parsed = worker.result
@@ -632,8 +746,8 @@ class AbertisSatSelectScreen(Screen):
             parsed, added, updated))
         self.session.open(
             MessageBox,
-            _("Enosat sync complete: +%d added, %d updated (%d total TPs)."
-              % (added, updated, len(self.transponders))),
+            _("Enosat sync complete: +%d added, %d updated (%d total TPs).")
+            % (added, updated, len(self.transponders)),
             MessageBox.TYPE_INFO)
 
 
@@ -749,14 +863,14 @@ class AbertisScannerScreen(Screen):
         except Exception:
             self._prev_ref = None
         self["hdr_title"] = Label(_("Live channel scan"))
-        self["session_badge"] = Label("SCANNING")
+        self["session_badge"] = Label(_("SCANNING"))
         for _pod_index, _pod_label in enumerate(
                 ["Services", "Television", "Radio", "Feeds found",
                  "New", "Updated"]):
-            self["pod%d_lbl" % _pod_index] = Label(_pod_label)
+            self["pod%d_lbl" % _pod_index] = Label(_(_pod_label))
             self["pod%d_val" % _pod_index] = Label("0")
         for _tab_index, _tab_label in enumerate(FILTER_LABELS):
-            self["tab_%d" % _tab_index] = Label("%s (0)" % _tab_label)
+            self["tab_%d" % _tab_index] = Label("%s (0)" % _(_tab_label))
         self["scan_sat"] = Label("")
         self["scan_state"] = Label(_("Scanning transponders..."))
         self["scan_tp"] = Label("")
@@ -783,7 +897,7 @@ class AbertisScannerScreen(Screen):
         self["ch_list"] = ui.table_list(self, "ch_list")
         self["key_red"] = Label(_("Back"))
         self["key_green"] = Label(_("Zap Channel"))
-        self["key_yellow"] = Label(_("Filter: ALL"))
+        self["key_yellow"] = Label(_("Filter") + ": " + _("ALL"))
         self["key_blue"] = Label(_("Rescan"))
         self._snapshot_refs = _snapshot_bouquet_refs()
         self._playing_ref = self._prev_ref
@@ -919,7 +1033,7 @@ class AbertisScannerScreen(Screen):
             try:
                 widget = self["tab_%d" % index]
                 active = index == self.filter_mode
-                widget.setText("%s (%d)" % (label, counts[index]))
+                widget.setText("%s (%d)" % (_(label), counts[index]))
                 if gRGB is not None:
                     widget.instance.setBackgroundColor(
                         gRGB(int((ui.CYAN if active else ui.STRIP)[1:], 16)))
@@ -932,7 +1046,7 @@ class AbertisScannerScreen(Screen):
                 pass
         try:
             self["key_yellow"].setText(
-                "Filter: %s" % FILTER_LABELS[self.filter_mode])
+                _("Filter") + ": " + _(FILTER_LABELS[self.filter_mode]))
         except Exception:
             pass
 
@@ -1075,7 +1189,7 @@ class AbertisScannerScreen(Screen):
         try:
             self["scan_sat"].setText(self._sat_summary(job))
             self["scan_tp"].setText(label)
-            self["session_badge"].setText("SCANNING")
+            self["session_badge"].setText(_("SCANNING"))
             self._show_signal({})
         except Exception:
             pass
@@ -1296,7 +1410,7 @@ class AbertisScannerScreen(Screen):
         if isinstance(db, (int, float)) and 0 < db < 10000:
             snr += " (%.2f dB)" % (db / 100)
         locked = status.get("tuner_locked")
-        state = "TUNING" if locked is None else ("LOCKED" if locked else "NO LOCK")
+        state = _("TUNING") if locked is None else _("LOCKED" if locked else "NO LOCK")
         if last:
             state = "TP: " + state if locked is not None else "--"
         self["sig_snr"].setText("SNR: " + snr)
@@ -1449,7 +1563,7 @@ class AbertisScannerScreen(Screen):
                 elapsed = int(time.time() - self._start_time) \
                     if getattr(self, "_start_time", None) else 0
                 self["scan_meta"].setText(
-                    "TP %d / %d     •     %d:%02d elapsed" % (
+                    _("TP %d / %d     •     %d:%02d elapsed") % (
                         min(self.job_index + 1, len(self.jobs)), len(self.jobs), elapsed // 60, elapsed % 60))
             except Exception:
                 pass
@@ -1468,7 +1582,7 @@ class AbertisScannerScreen(Screen):
                         _("Scanning: %d services") % found)
             elif self.phase == "extract":
                 self["scan_state"].setText(
-                    "Extracting PID %s (%d/%d)..." % (
+                    _("Extracting PID %s (%d/%d)...") % (
                         self._current_pid or "-",
                         self._extract_done, self._extract_total))
         except Exception:
@@ -1517,11 +1631,9 @@ class AbertisScannerScreen(Screen):
                     "Log: /tmp/titaniumabertis.log")
         except Exception:
             pass
-        text = _(
-            "Scan %s.\nTransponders: %d/%d\nChannels found: %d\n"
-            "Saved Abertis / T2-MI bouquet(s) in Favourites" % (
-                "cancelled" if cancelled else "finished",
-                self.done_tps, len(self.jobs), self.total_channels))
+        text = _("Scan cancelled." if cancelled else "Scan finished.") + "\n"
+        text += _("Transponders: %d/%d\nChannels found: %d") % (
+            self.done_tps, len(self.jobs), self.total_channels)
         _log("scan finish cancelled=%s tps=%d channels=%d" % (
             cancelled, self.done_tps, self.total_channels))
         astracore.clear_scan_lock()
@@ -1652,8 +1764,8 @@ class AbertisTpManagerScreen(Screen):
 
         self.session.openWithCallback(
             confirm, MessageBox,
-            _("Delete transponder %d MHz %s (%d PIDs)?" % (
-                tp.freq_khz // 1000, tp.pol, len(tp.pids))),
+            _("Delete transponder %d MHz %s (%d PIDs)?") % (
+                tp.freq_khz // 1000, tp.pol, len(tp.pids)),
             MessageBox.TYPE_YESNO)
 
     def _rescan_selected(self):
@@ -1673,8 +1785,8 @@ class AbertisTpManagerScreen(Screen):
                 added, updated, _parsed = result
                 self.session.open(
                     MessageBox,
-                    _("Enosat sync complete: +%d added, %d updated (%d total TPs)."
-                      % (added, updated, len(self.transponders))),
+                    _("Enosat sync complete: +%d added, %d updated (%d total TPs).")
+                    % (added, updated, len(self.transponders)),
                     MessageBox.TYPE_INFO)
 
         worker = Worker(operation)
@@ -1718,8 +1830,7 @@ class AbertisTpManagerScreen(Screen):
             default_count = 40
         self.session.openWithCallback(
             confirm, MessageBox,
-            _("Reset abertis_transponders.json to default %d multi-sat transponders?"
-              % default_count),
+            _("Restore the %d default transponders?") % default_count,
             MessageBox.TYPE_YESNO)
 
 

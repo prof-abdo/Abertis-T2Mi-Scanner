@@ -44,60 +44,71 @@ class Updater:
         self.stage = None
         self.opened = False
         self.installing = False
+        self.manual = None
         self.timer.callback.append(self.check)
 
     def stop(self):
         self.timer.stop()
         self.session = None
+        self.manual = None
 
     def busy(self):
-        return (not self.session or self.opened or not enabled()
+        return (not self.session or (self.manual is None and (self.opened or not enabled()))
                 or os.path.exists(config.SCAN_LOCK)
                 or bool(self.session.nav.getRecordings()))
 
-    def finish(self, delay):
+    def finish(self, delay, result):
         if self.stage:
             self.stage.cleanup()
             self.stage = None
         self.installing = False
         if self.session and enabled():
             self.timer.startLongTimer(delay)
+        callback, self.manual = self.manual, None
+        if callback:
+            callback(result)
 
-    def check(self):
+    def check(self, callback=None):
         if self.stage:
+            if callback:
+                callback("busy")
             return
+        self.manual = callback
         try:
             if self.busy():
-                self.finish(RETRY)
+                self.finish(RETRY, "busy")
                 return
             self.stage = tempfile.TemporaryDirectory(prefix="abertis-update-")
             self.console.ePopen(("/bin/sh", "sh", "/usr/lib/titaniumabertis/installer.sh",
                                  "--stage", self.stage.name), self.downloaded)
         except Exception as exc:
             print("[Abertis] Update check:", exc)
-            self.finish(RETRY)
+            self.finish(RETRY, "error")
 
     def downloaded(self, output, code, extra):
         print("[Abertis] Update check:", output.strip())
         try:
             path = os.path.join(self.stage.name, "scanner.ipk")
-            if code or self.busy():
-                self.finish(RETRY)
+            if self.busy():
+                self.finish(RETRY, "busy")
+            elif code:
+                self.finish(RETRY, "error")
             elif not os.path.isfile(path):
-                self.finish(DAILY)
+                self.finish(DAILY, "latest")
             else:
                 self.installing = True
                 self.console.ePopen(("/usr/bin/opkg", "opkg", "install", path), self.installed)
         except Exception as exc:
             print("[Abertis] Update deferred:", exc)
-            self.finish(RETRY)
+            self.finish(RETRY, "error")
 
     def installed(self, output, code, extra):
         print("[Abertis] Update install:", output.strip())
-        self.finish(RETRY if code else DAILY)
-        if not code and self.session:
+        notify = not code and self.session and self.manual is None
+        self.finish(RETRY if code else DAILY, "error" if code else "installed")
+        if notify:
+            from .language import tr
             from Screens.MessageBox import MessageBox
             from Tools.Notifications import AddNotification
-            AddNotification(MessageBox, "Abertis / T2Mi Scanner updated.\n"
-                            "Restart the GUI when convenient to use the new version.",
+            AddNotification(MessageBox, "Abertis / T2Mi Scanner\n" + tr("Update installed. Restart the GUI."),
                             type=MessageBox.TYPE_INFO, timeout=12)

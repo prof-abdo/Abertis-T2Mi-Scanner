@@ -18,8 +18,13 @@ Keep the receiver online during first launch. Titanium checks for five
 system Astra files, installs missing components and preserves existing files.
 Playback uses its own configuration on port 9997.
 
-**Auto updates** is on by default. Use **OK** on that row near the bottom
-of satellite selection to toggle it. The plugin checks one minute after GUI
+Press **MENU** on satellite selection for **About**, **Version**, **Language**
+and **Update**. Choose English, French, Arabic or German with **OK**.
+The language is saved for the scanner only. Under **Update**, select
+**Update now** to check and install the latest stable release or use **OK**
+on **Auto updates** to toggle daily checks.
+
+**Auto updates** is on by default. The plugin checks one minute after GUI
 startup and daily thereafter. It defers updates while the scanner is open,
 during scans or recordings, and retries after 15 minutes. After a successful
 update, restart the GUI at your convenience to load the new version.
