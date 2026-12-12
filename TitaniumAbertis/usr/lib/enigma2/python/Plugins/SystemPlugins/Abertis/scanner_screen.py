@@ -37,6 +37,7 @@ from enigma import eTimer
 from . import bouquet as bouquet_mod
 from . import astracore
 from . import control_skin as ui
+from . import updates, __version__
 from . import builder, config, e2, enosat, keys as keys_mod, manifest, scanctrl, tpdata
 from .feeds import discover_data_services
 from .tpdata import Transponder, group_by_orb, load_transponders, save_transponders
@@ -319,6 +320,8 @@ class AbertisSatSelectScreen(Screen):
         self.rows = build_sat_rows(
             self.groups, self.selection,
             signal_summary=getattr(self, "_signal_summary", None))
+        self.rows.insert(-1, ("Auto updates: %s" % ("ON" if updates.enabled() else "OFF"),
+                              "updates", None))
         lst = self["sat_list"]
         index = max(0, min(lst.getCurrentIndex(), len(self.rows) - 1))
         items = []
@@ -356,9 +359,12 @@ class AbertisSatSelectScreen(Screen):
             name, detail = {
                 "auto": (_("Auto-detect"), _("Find data PIDs in lamedb")),
                 "sync": (_("Enosat"), _("Update transponders online")),
+                "updates": (_("Auto updates"), _("Installed version: %s") % __version__),
                 "toggleall": (_("All satellites"), _("Select or clear the full list")),
             }[kind]
             tip = _("OK   Apply")
+            if kind == "updates":
+                tip = _("OK   Disable") if updates.enabled() else _("OK   Enable")
         for key, value in zip(("orbit_pos", "orbit_name", "orbit_detail", "tip_lbl"),
                               (heading, name, detail, tip)):
             self[key].setText(value)
@@ -403,6 +409,13 @@ class AbertisSatSelectScreen(Screen):
             self.selection.toggle_orb(orb)
         elif kind == "auto":
             self.selection.auto = not self.selection.auto
+        elif kind == "updates":
+            try:
+                updates.toggle()
+            except OSError as exc:
+                self.session.open(MessageBox, str(exc), MessageBox.TYPE_ERROR)
+            self._refresh()
+            return
         elif kind == "toggleall":
             self._on_toggle_all()
             return

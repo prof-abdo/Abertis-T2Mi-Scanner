@@ -38,6 +38,8 @@ def gather_entries():
             entries.append((PLUGIN_REL + "/" + name, path, 0o644))
 
     private = (
+        ("usr/lib/titaniumabertis/installer.sh",
+         os.path.join(ROOT, "installer.sh"), 0o644),
         ("usr/lib/titaniumabertis/astra",
          os.path.join(PKG, "usr", "lib", "titaniumabertis", "astra"), 0o755),
         ("usr/lib/titaniumabertis/scripts/abertis",

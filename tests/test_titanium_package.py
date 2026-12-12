@@ -33,7 +33,7 @@ class TestTitaniumPackage(unittest.TestCase):
         text = (PKG / "DEBIAN" / "control").read_text(encoding="utf-8")
         self.assertIn("Package: enigma2-plugin-systemplugins-titaniumabertis", text)
         self.assertIn("Depends: enigma2, python3-core", text.splitlines())
-        self.assertIn("Version: 1.1.1", text)
+        self.assertIn("Version: 1.2.0", text)
 
     def test_prerm_restores_only_on_removal(self):
         text = (PKG / "DEBIAN" / "prerm").read_text(encoding="utf-8")
@@ -71,6 +71,8 @@ class TestTitaniumPackage(unittest.TestCase):
         data_tar = tarfile.open(fileobj=io.BytesIO(members["data.tar.gz"]), mode="r:gz")
         data_names = data_tar.getnames()
         self.assertIn(PLUGIN + "/astra_install.py", data_names)
+        self.assertIn(PLUGIN + "/updates.py", data_names)
+        self.assertIn("usr/lib/titaniumabertis/installer.sh", data_names)
         for name in ("arm64/t2mi_decap", "arm/abertis", "mips/abertis",
                      "arm64/astra-sm", "SOURCE.json"):
             self.assertIn("usr/share/titaniumabertis/astra-sm/" + name, data_names)

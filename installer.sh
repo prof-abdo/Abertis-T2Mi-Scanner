@@ -45,7 +45,11 @@ version=${release% *}
 sha256=${release#* }
 file="${package}_${version}_all.ipk"
 url="https://github.com/$repo/releases/download/v${version}/${file}"
-installed=$(opkg list-installed "$package" | awk -v pkg="$package" '$1 == pkg { print $3; exit }')
+packages=$(opkg list-installed "$package") || fail "Cannot read installed packages."
+installed=$(echo "$packages" | awk -v pkg="$package" '$1 == pkg { print $3; exit }')
+if [ "${1:-}" = "--stage" ] && [ -z "$installed" ]; then
+    fail "Scanner is no longer installed."
+fi
 if [ -n "$installed" ] && opkg compare-versions "$installed" '>=' "$version"; then
     echo "Abertis / T2Mi Scanner $installed already installed."
     exit 0
@@ -58,5 +62,9 @@ echo "Downloading Abertis / T2Mi Scanner $version..."
 wget -q -T 30 -t 2 -O "$dir/$file" "$url" || fail "Download failed."
 echo "$sha256  $dir/$file" | sha256sum -c - || fail "Invalid IPK checksum."
 idle
+if [ "${1:-}" = "--stage" ]; then
+    mv "$dir/$file" "$2/scanner.ipk"
+    exit 0
+fi
 opkg install "$dir/$file"
 echo "Restart the GUI, then open Abertis / T2Mi Scanner in Plugins."

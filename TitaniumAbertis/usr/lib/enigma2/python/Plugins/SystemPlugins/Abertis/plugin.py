@@ -9,6 +9,7 @@ from __future__ import print_function
 import os
 
 from Plugins.Plugin import PluginDescriptor
+from . import updates
 
 try:
     from Plugins.SystemPlugins.Abertis.picon_hook import install_hook
@@ -62,6 +63,12 @@ def autostart(reason, **kwargs):
 
 
 def open_scanner(session, **kwargs):
+    updater = updates.current
+    if updater and updater.installing:
+        from Screens.MessageBox import MessageBox
+        session.open(MessageBox, "Abertis update in progress. Please try again shortly.",
+                     MessageBox.TYPE_INFO, timeout=5)
+        return
     try:
         from .scanner_screen import AbertisSatSelectScreen
     except Exception as exc:
@@ -86,6 +93,9 @@ def open_scanner(session, **kwargs):
     screen = session.open(AbertisSatSelectScreen)
     if screen is None:
         return
+    if updater:
+        updater.opened = True
+        screen.onClose.append(lambda: setattr(updater, "opened", False))
     try:
         from . import astra_install
         astra_install.on_open(screen)
@@ -101,6 +111,11 @@ def menu_scanner(menuid, **kwargs):
 
 def Plugins(**kwargs):
     return [
+        PluginDescriptor(
+            name="Abertis automatic updates",
+            where=PluginDescriptor.WHERE_SESSIONSTART,
+            fnc=updates.session_start,
+        ),
         PluginDescriptor(
             name="Titanium Abertis Picon Resolver",
             description="Picon fallback for OpenATV Abertis & T2-MI channels",

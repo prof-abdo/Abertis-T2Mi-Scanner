@@ -281,6 +281,34 @@ class TestScreens(unittest.TestCase):
                         y = int(button.get("position").split(",")[1])
                         self.assertGreaterEqual(y, height * .85)
 
+    def test_update_switch_persists_across_opens(self):
+        from unittest.mock import patch
+        with patch.object(self.config, "BASE_DIR", self.tmp.name):
+            for current in ("ON", "OFF"):
+                screen = self.screen_mod.AbertisSatSelectScreen(FakeSession())
+                index = next(i for i, row in enumerate(screen.rows) if row[1] == "updates")
+                self.assertIn(current, screen.rows[index][0])
+                screen["sat_list"].setCurrentIndex(index)
+                screen._on_ok()
+            self.assertIn("ON", screen.rows[index][0])
+
+    def test_recording_started_during_update_download_defers_install(self):
+        from unittest.mock import Mock, patch
+        from Abertis import updates
+        session, console, timer = Mock(), Mock(), Mock()
+        session.nav.getRecordings.return_value = []
+        with patch.object(self.config, "BASE_DIR", self.tmp.name):
+            updater = updates.Updater(session, timer, console)
+            updater.check()
+            command, done = console.ePopen.call_args.args
+            staged = Path(command[-1]) / "scanner.ipk"
+            staged.write_bytes(b"test")
+            session.nav.getRecordings.return_value = [object()]
+            done("", 0, [])
+            self.assertEqual(console.ePopen.call_count, 1)
+            self.assertFalse(staged.exists())
+            timer.startLongTimer.assert_called_with(900)
+
     def test_satellite_preview_follows_focus_without_toggling(self):
         screen = self.screen_mod.AbertisSatSelectScreen(FakeSession())
         selection = set(screen.selection.checked)
@@ -506,7 +534,8 @@ class TestScreens(unittest.TestCase):
 
     def test_sat_select_screen_instantiates(self):
         screen = self.screen_mod.AbertisSatSelectScreen(FakeSession())
-        self.assertEqual(len(screen.rows), len(screen.groups) + 3)
+        self.assertEqual([r[1] for r in screen.rows[len(screen.groups):]],
+                         ["auto", "sync", "updates", "toggleall"])
         self.assertTrue(screen.rows[0][0].startswith("[ ]") or
                         screen.rows[0][0].startswith("[x]"))
 
