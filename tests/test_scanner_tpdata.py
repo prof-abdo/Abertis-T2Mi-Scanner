@@ -1,0 +1,102 @@
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+PKG = REPO / "AbertisScanner"
+sys.path.insert(0, str(PKG / "usr" / "lib" / "enigma2" / "python" / "Plugins" / "SystemPlugins"))
+SHARE = PKG / "usr" / "share" / "abertisscanner"
+
+from Abertis import config as cfg
+from Abertis import tpdata
+
+
+class TestTransponders(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.version, cls.tps = tpdata.load_transponders(
+            str(SHARE / "abertis_transponders.json"))
+
+    def test_shipped_catalog_shape(self):
+        self.assertEqual(self.version, 9)
+        self.assertEqual(len(self.tps), 40)
+        self.assertEqual(sum(1 for tp in self.tps if tp.biss), 20)
+        self.assertEqual(sum(1 for tp in self.tps if tp.orb == -300), 12)
+
+    def test_kinds_and_positions(self):
+        by_freq = {tp.freq_khz: tp for tp in self.tps}
+        tp30 = by_freq[11302000]
+        self.assertEqual(tp30.kind, "biss")
+        self.assertEqual(tp30.pos, 3300)
+        self.assertEqual(tp30.orbital_str, "30.0W")
+        self.assertEqual(tp30.pids, [2270, 2271, 2272, 2273, 2274])
+        self.assertEqual(tp30.bouquet_title(), "***** ABERTIS | 30.0W *****")
+        mis = [tp for tp in self.tps if tp.mode == "mis"][0]
+        self.assertEqual(mis.kind, "mis")
+        self.assertEqual(mis.is_id, 16)
+        self.assertEqual(mis.pls_code, 253312)
+        self.assertEqual(mis.pos, 260)
+
+    def test_bouquet_filenames(self):
+        self.assertEqual(cfg.bouquet_filename(-300), "userbouquet.abertis_30w.tv")
+        self.assertEqual(cfg.bouquet_filename(260), "userbouquet.abertis_26e.tv")
+        self.assertEqual(cfg.bouquet_filename(48), "userbouquet.abertis_4_8e.tv")
+        self.assertEqual(cfg.bouquet_filename(-8), "userbouquet.abertis_0_8w.tv")
+
+    def test_group_by_orb(self):
+        groups = tpdata.group_by_orb(self.tps)
+        orbs = [orb for orb, _tps in groups]
+        self.assertEqual(orbs, sorted(orbs))
+        self.assertIn(-300, orbs)
+        self.assertEqual(dict(groups)[-300].__len__(), 12)
+
+    def test_roundtrip_preserves_optional_fields(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = str(Path(tmp) / "tp.json")
+            tpdata.save_transponders(path, self.version, self.tps)
+            version2, tps2 = tpdata.load_transponders(path)
+            self.assertEqual(version2, 9)
+            self.assertEqual(len(tps2), 40)
+            biss_tp = [tp for tp in tps2 if tp.freq_khz == 11222000][0]
+            self.assertNotIn("sys", biss_tp.to_dict())
+            mis = [tp for tp in tps2 if tp.mode == "mis"][0]
+            self.assertEqual(mis.to_dict()["pls_code"], 253312)
+            self.assertEqual(mis.to_dict()["is_id"], 16)
+
+
+class TestPnrConf(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.index = tpdata.PnrIndex.load(str(SHARE / "abertis_pnr.conf"))
+
+    def test_parse_count_and_carrier_map(self):
+        self.assertGreaterEqual(len(self.index.mappings), 170)
+        self.assertEqual(self.index.carrier_data_pid(0x0CC6), 2270)
+        self.assertEqual(self.index.carrier_data_pid(0x0BD1), 2025)
+
+    def test_inner_lookup(self):
+        mapping = self.index.mapping(0x0CE42C26, 0xEA76, 1, 383)
+        self.assertIsNotNone(mapping)
+        self.assertEqual(mapping.inner_pnr, 383)
+        self.assertEqual(mapping.biss_sid, 0x0CC6)
+        self.assertEqual(mapping.data_pid, 2270)
+
+    def test_paren_comment_data_pid(self):
+        mapping = self.index.mapping(0x0CE4B157, 0xEA62, 0, 0x01A7)
+        self.assertIsNotNone(mapping)
+        self.assertEqual(mapping.data_pid, 8002)
+
+
+class TestFallbackFeeds(unittest.TestCase):
+    def test_fallback_table(self):
+        fallback = tpdata.load_fallback_feeds(str(SHARE / "fallback_feeds.json"))
+        self.assertEqual(len(fallback), 58)
+        self.assertEqual(fallback[2270]["key"], "19103C655FDC9CD7")
+        self.assertEqual(fallback[2270]["pmt_pid"], 7270)
+        self.assertEqual(fallback[2270]["sid"], 3270)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,668 @@
+import shutil
+import sys
+import tempfile
+import types
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+PKG = REPO / "AbertisScanner"
+sys.path.insert(0, str(PKG / "usr" / "lib" / "enigma2" / "python" / "Plugins" / "SystemPlugins"))
+SHARE = PKG / "usr" / "share" / "abertisscanner"
+
+
+class FakeScreen(object):
+    def __init__(self, session=None):
+        self.session = session
+        self._widgets = {}
+        self.onLayoutFinish = []
+        self.title = None
+        self.closed_with = "NOT_CLOSED"
+
+    def __setitem__(self, key, value):
+        self._widgets[key] = value
+
+    def __getitem__(self, key):
+        return self._widgets[key]
+
+    def setTitle(self, title):
+        self.title = title
+
+    def close(self, *args):
+        self.closed_with = args[0] if args else None
+
+
+class FakeWidget(object):
+    def __init__(self):
+        self.list = []
+
+
+class FakeConfigListScreen(FakeScreen):
+    def __init__(self, session=None):
+        FakeScreen.__init__(self, session)
+        self["config"] = FakeWidget()
+
+
+class FakeMenuList(object):
+    def __init__(self, items=None):
+        self._list = list(items or [])
+        self._index = 0
+        self.onSelectionChanged = []
+
+    def setList(self, items):
+        self._list = list(items)
+
+    def getCurrent(self):
+        if not self._list:
+            return None
+        return self._list[self._index]
+
+    def getCurrentIndex(self):
+        return self._index
+
+    def setCurrentIndex(self, index):
+        self._index = index
+
+    def goBottom(self):
+        if self._list:
+            self._index = len(self._list) - 1
+
+    def enableAutoNavigation(self, value):
+        pass
+
+    def goLineUp(self):
+        self._index = max(0, self._index - 1)
+
+    def goLineDown(self):
+        self._index = min(max(0, len(self._list) - 1), self._index + 1)
+
+    def goPageUp(self):
+        self._index = 0
+
+    def goPageDown(self):
+        self._index = max(0, len(self._list) - 1)
+
+    def goTop(self):
+        self._index = 0
+
+    def goBottom(self):
+        self._index = max(0, len(self._list) - 1)
+
+    def count(self):
+        return len(self._list)
+
+
+class FakeLabel(object):
+    def __init__(self, text=""):
+        self.text = text
+
+    def setText(self, text):
+        self.text = text
+
+
+class FakeProgressBar(object):
+    def __init__(self):
+        self.value = 0
+
+    def setValue(self, value):
+        self.value = value
+
+
+class FakeActionMap(object):
+    def __init__(self, contexts=None, actions=None, prio=0):
+        self.actions = actions or {}
+
+
+class FakeTimer(object):
+    def __init__(self):
+        self.callback = []
+
+    def start(self, *args):
+        pass
+
+    def stop(self):
+        pass
+
+
+class FakeConfig(object):
+    def __init__(self, default=None, **kwargs):
+        self.value = default
+
+
+class FakeMessageBox(object):
+    TYPE_INFO = 0
+    TYPE_ERROR = 1
+    TYPE_YESNO = 2
+
+    def __init__(self, *args, **kwargs):
+        pass
+
+
+class FakeDescriptor(object):
+    WHERE_AUTOSTART = 0
+    WHERE_MENU = 1
+    WHERE_PLUGINMENU = 2
+
+    def __init__(self, *args, **kwargs):
+        pass
+
+
+class FakeNav(object):
+    def getCurrentlyPlayingServiceReference(self):
+        return None
+
+    def stopService(self):
+        pass
+
+
+class FakeSession(object):
+    def __init__(self):
+        self.nav = FakeNav()
+        self.opened = []
+
+    def open(self, screen, *args, **kwargs):
+        self.opened.append((screen, args, kwargs))
+
+    def openWithCallback(self, callback, screen, *args, **kwargs):
+        self.opened.append((screen, args, kwargs))
+
+
+def _module(name, **attrs):
+    module = types.ModuleType(name)
+    for key, value in attrs.items():
+        setattr(module, key, value)
+    return module
+
+
+def _install_fakes():
+    modules = {
+        "enigma": _module("enigma", eTimer=FakeTimer),
+        "Screens": _module("Screens"),
+        "Screens.Screen": _module("Screens.Screen", Screen=FakeScreen),
+        "Screens.MessageBox": _module("Screens.MessageBox",
+                                      MessageBox=FakeMessageBox),
+        "Components": _module("Components"),
+        "Components.ActionMap": _module("Components.ActionMap",
+                                        ActionMap=FakeActionMap),
+        "Components.ConfigList": _module(
+            "Components.ConfigList", ConfigListScreen=FakeConfigListScreen),
+        "Plugins": _module("Plugins"),
+        "Plugins.Plugin": _module("Plugins.Plugin",
+                                  PluginDescriptor=FakeDescriptor),
+        "Components.Label": _module("Components.Label", Label=FakeLabel),
+        "Components.MenuList": _module("Components.MenuList",
+                                       MenuList=FakeMenuList),
+        "Components.ProgressBar": _module("Components.ProgressBar",
+                                          ProgressBar=FakeProgressBar),
+        "Components.config": _module(
+            "Components.config", ConfigInteger=FakeConfig,
+            ConfigSelection=FakeConfig, ConfigText=FakeConfig,
+            ConfigYesNo=FakeConfig),
+    }
+    saved = {}
+    for name, module in modules.items():
+        saved[name] = sys.modules.get(name)
+        sys.modules[name] = module
+    sys.modules["Screens"].Screen = modules["Screens.Screen"]
+    sys.modules["Screens"].MessageBox = modules["Screens.MessageBox"]
+    sys.modules["Components"].config = modules["Components.config"]
+    return saved
+
+
+def _restore(saved):
+    for name, previous in saved.items():
+        if previous is None:
+            sys.modules.pop(name, None)
+        else:
+            sys.modules[name] = previous
+
+
+class TestScreens(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.saved = _install_fakes()
+        for name in list(sys.modules):
+            if name.startswith("Abertis"):
+                del sys.modules[name]
+        import importlib
+        cls.screen_mod = importlib.import_module("Abertis.scanner_screen")
+        cls.config = importlib.import_module("Abertis.config")
+        cls.tmp = tempfile.TemporaryDirectory()
+        root = Path(cls.tmp.name)
+        cls.orig = {}
+        for key in ("TP_JSON", "PNR_CONF", "STATE_FILE", "LOG"):
+            cls.orig[key] = getattr(cls.config, key)
+        cls.config.TP_JSON = str(root / "abertis_transponders.json")
+        cls.config.PNR_CONF = str(root / "abertis_pnr.conf")
+        cls.config.STATE_FILE = str(root / "abertisscanner.json")
+        cls.config.LOG = str(root / "abertisscanner.log")
+        cls.config.DEFAULT_TP_JSON = str(SHARE / "abertis_transponders.json")
+        cls.config.DEFAULT_PNR_CONF = str(SHARE / "abertis_pnr.conf")
+        shutil.copyfile(SHARE / "abertis_transponders.json", cls.config.TP_JSON)
+        shutil.copyfile(SHARE / "abertis_pnr.conf", cls.config.PNR_CONF)
+
+    @classmethod
+    def tearDownClass(cls):
+        for key, value in cls.orig.items():
+            setattr(cls.config, key, value)
+        cls.tmp.cleanup()
+        _restore(cls.saved)
+
+    def setUp(self):
+        shutil.copyfile(SHARE / "abertis_transponders.json", self.config.TP_JSON)
+        shutil.copyfile(SHARE / "abertis_pnr.conf", self.config.PNR_CONF)
+
+    def test_scanner_widgets_fit_hd_and_full_hd_desktops(self):
+        import xml.etree.ElementTree as ET
+        from unittest.mock import patch, Mock
+        m = self.screen_mod
+        with patch("enigma.getDesktop", create=True) as desktop:
+            for width, height in ((1280, 720), (1920, 1080), (3840, 2160)):
+                size = desktop.return_value.size.return_value
+                size.width.return_value = width
+                size.height.return_value = height
+                for cls in (m.AbertisMenuScreen, m.AbertisSatSelectScreen, m.AbertisScannerScreen,
+                            m.AbertisTpManagerScreen, m.AbertisTpEditorScreen):
+                    screen = Mock(skin=cls.skin)
+                    m._fit_skin(screen)
+                    root = ET.fromstring(screen.skin)
+                    self.assertEqual(root.get("size"), "%d,%d" % (width, height))
+                    for widget in root:
+                        x, y = map(int, widget.get("position").split(","))
+                        w, h = map(int, widget.get("size").split(","))
+                        self.assertLessEqual(x+w, width, widget.attrib)
+                        self.assertLessEqual(y+h, height, widget.attrib)
+                    if cls is m.AbertisSatSelectScreen:
+                        row = root.find("widget[@name='sat_list']")
+                        self.assertGreaterEqual(int(row.get("itemHeight")), height // 18)
+                        self.assertIsNotNone(root.find("widget[@name='orbit_name']"))
+                    for key in ("red", "green"):
+                        button = root.find("widget[@name='key_%s']" % key)
+                        y = int(button.get("position").split(",")[1])
+                        self.assertGreaterEqual(y, height * .85)
+
+    def test_menu_language_persists_and_refreshes_satellite_labels(self):
+        from unittest.mock import patch
+        from Abertis import language
+        with tempfile.TemporaryDirectory() as folder, patch.object(self.config, "BASE_DIR", folder):
+            session = FakeSession()
+            screen = self.screen_mod.AbertisSatSelectScreen(session)
+            screen._menu()
+            menu = session.opened[-1][0](session)
+            self.assertEqual(len(menu["items"]._list), 4)
+            for index, (code, label) in enumerate(zip(("EN", "FR", "AR", "DE"),
+                                                     ("Close", "Fermer", "إغلاق", "Schließen"))):
+                menu["items"].setCurrentIndex(2)
+                menu.select()
+                menu["items"].setCurrentIndex(index)
+                menu.select()
+                language.load()
+                screen._menu_closed()
+                self.assertEqual(language.code, code)
+                self.assertEqual(screen["key_red"].text, label)
+        language.load()
+
+    def test_update_switch_persists_across_opens(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as folder, patch.object(self.config, "BASE_DIR", folder):
+            for current in ("ON", "OFF"):
+                menu = self.screen_mod.AbertisMenuScreen(FakeSession())
+                menu["items"].setCurrentIndex(3)
+                menu.select()
+                self.assertIn(current, menu["items"]._list[1])
+                menu["items"].setCurrentIndex(1)
+                menu.select()
+            self.assertIn("ON", menu["items"]._list[1])
+
+    def test_manual_update_works_with_auto_off_and_respects_scan_lock(self):
+        from unittest.mock import Mock, patch
+        from Abertis import updates
+        session, console, timer = Mock(), Mock(), Mock()
+        session.nav.getRecordings.return_value = []
+        with tempfile.TemporaryDirectory() as folder, patch.object(self.config, "BASE_DIR", folder), \
+                patch.object(self.config, "SCAN_LOCK", str(Path(folder) / "scan")):
+            updates.toggle()
+            updater = updates.Updater(session, timer, console)
+            updater.opened = True
+            results = []
+            updater.check(results.append)
+            command, done = console.ePopen.call_args.args
+            staged = Path(command[-1]) / "scanner.ipk"
+            staged.write_bytes(b"test")
+            Path(self.config.SCAN_LOCK).touch()
+            done("", 0, [])
+            self.assertEqual(console.ePopen.call_count, 1)
+            self.assertEqual(results, ["busy"])
+            Path(self.config.SCAN_LOCK).unlink()
+            updater.check(results.append)
+            console.ePopen.call_args.args[1]("", 0, [])
+            self.assertEqual(results[-1], "latest")
+            timer.startLongTimer.assert_not_called()
+
+    def test_recording_started_during_update_download_defers_install(self):
+        from unittest.mock import Mock, patch
+        from Abertis import updates
+        session, console, timer = Mock(), Mock(), Mock()
+        session.nav.getRecordings.return_value = []
+        with patch.object(self.config, "BASE_DIR", self.tmp.name):
+            updater = updates.Updater(session, timer, console)
+            updater.check()
+            command, done = console.ePopen.call_args.args
+            staged = Path(command[-1]) / "scanner.ipk"
+            staged.write_bytes(b"test")
+            session.nav.getRecordings.return_value = [object()]
+            done("", 0, [])
+            self.assertEqual(console.ePopen.call_count, 1)
+            self.assertFalse(staged.exists())
+            timer.startLongTimer.assert_called_with(900)
+
+    def test_satellite_preview_follows_focus_without_toggling(self):
+        screen = self.screen_mod.AbertisSatSelectScreen(FakeSession())
+        selection = set(screen.selection.checked)
+        screen["sat_list"].setCurrentIndex(0)
+        screen._preview()
+        self.assertEqual(screen["orbit_name"].text, "Hispasat")
+        self.assertIn("30.0W", screen["orbit_pos"].text)
+        screen["sat_list"].setCurrentIndex(1)
+        screen._preview()
+        self.assertNotEqual(screen["orbit_name"].text, "Hispasat")
+        self.assertEqual(screen.selection.checked, selection)
+
+    def test_open_scanner_opens_select_screen(self):
+        # Regression: open_scanner must use the relative import and must
+        # not crash when scanner_screen has no getConfigListEntry upstream.
+        import importlib
+        plugin = importlib.import_module("Abertis.plugin")
+        session = FakeSession()
+        plugin.open_scanner(session)
+        self.assertEqual(len(session.opened), 1)
+        self.assertIs(session.opened[0][0],
+                      self.screen_mod.AbertisSatSelectScreen)
+
+    def test_row_text_and_filters(self):
+        meta = {"status": "NEW", "type": "HD TV", "name": "La 1 HD",
+                "hd": True, "codec": "H264/AAC", "mux": "[2270]",
+                "access": "BISS"}
+        text = self.screen_mod.build_row_text(meta)
+        self.assertIn("NEW", text)
+        self.assertIn("La 1 HD", text)
+        self.assertIn("H264/AAC", text)
+        self.assertIn("BISS", text)
+        live = dict(meta, live=True)
+        self.assertTrue(
+            self.screen_mod.build_row_text(live).startswith("> LIVE"))
+        self.assertTrue(self.screen_mod.passes_filter(0, meta))
+        self.assertTrue(self.screen_mod.passes_filter(1, meta))
+        self.assertTrue(self.screen_mod.passes_filter(3, meta))
+        self.assertTrue(self.screen_mod.passes_filter(4, meta))
+        self.assertFalse(self.screen_mod.passes_filter(2, meta))
+        self.assertFalse(self.screen_mod.passes_filter(5, meta))
+
+    def test_read_bouquet_entries(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            path = str(Path(tmp) / "bq.tv")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("#NAME X\n#SERVICE 1:0:1:1:2:3:0:0:0:0:url:La 1 HD\n"
+                        "#DESCRIPTION La 1 HD\n"
+                        "#SERVICE 1:0:1:9:8:7:0:0:0:0:\n")
+            entries = self.screen_mod._read_bouquet_entries(path)
+            self.assertEqual(entries[0],
+                             ("La 1 HD", "1:0:1:1:2:3:0:0:0:0:url:La 1 HD"))
+            self.assertEqual(entries[1], ("", "1:0:1:9:8:7:0:0:0:0:"))
+
+    def test_signal_filter_keeps_only_locked(self):
+        from Abertis import tpdata as _tp
+        _version, tps = _tp.load_transponders(
+            str(SHARE / "abertis_transponders.json"))
+        locked = {_tp.tp_key(tps[0])}
+        filtered = self.screen_mod.filter_locked_transponders(tps, locked)
+        self.assertEqual(filtered, [tps[0]])
+        self.assertEqual(
+            self.screen_mod.filter_locked_transponders(tps, None), tps)
+        rows = self.screen_mod.build_sat_rows(
+            _tp.group_by_orb(tps),
+            self.screen_mod.SatSelection(_tp.group_by_orb(tps)),
+            signal_summary=(1, 40))
+        self.assertEqual(rows[-1][1], "toggleall")
+        self.assertIn("1/40", rows[-1][0])
+
+    def test_existing_bouquet_does_not_resurrect_deleted_services(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            live = str(Path(tmp) / "bq.tv")
+            with open(live, "w", encoding="utf-8") as f:
+                f.write("#NAME X\n#SERVICE 1:0:1:1:2:3:0:0:0:0:\n"
+                        "#DESCRIPTION One\n")
+            with open(live + ".del", "w", encoding="utf-8") as f:
+                f.write("#NAME X\n#SERVICE 1:0:1:1:2:3:0:0:0:0:\n"
+                        "#DESCRIPTION One\n"
+                        "#SERVICE 1:0:1:9:8:7:0:0:0:0:\n#DESCRIPTION Two\n")
+            entries = self.screen_mod._read_bouquet_entries(live)
+            self.assertEqual(entries, [("One", "1:0:1:1:2:3:0:0:0:0:")])
+
+    def test_list_move_helpers(self):
+        screen = FakeScreen()
+        screen["lst"] = FakeMenuList(["a", "b", "c"])
+        self.screen_mod._list_move(screen, "lst", 1)
+        self.assertEqual(screen["lst"].getCurrentIndex(), 1)
+        self.screen_mod._list_move(screen, "lst", -1)
+        self.assertEqual(screen["lst"].getCurrentIndex(), 0)
+        self.screen_mod._list_move_to(screen, "lst", "bottom")
+        self.assertEqual(screen["lst"].getCurrentIndex(), 2)
+        self.screen_mod._list_move_to(screen, "lst", "top")
+        self.assertEqual(screen["lst"].getCurrentIndex(), 0)
+
+    def test_list_items_are_plain_strings(self):
+        # Regression (live 1.0.24): 1-element tuples are non-selectable
+        # header rows in OE-A's listbox content, so arrows never moved.
+        session = FakeSession()
+        select = self.screen_mod.AbertisSatSelectScreen(session)
+        items = select["sat_list"]._list
+        self.assertTrue(items)
+        self.assertTrue(all(isinstance(item, str) for item in items))
+        manager = self.screen_mod.AbertisTpManagerScreen(session)
+        items = manager["tp_list"]._list
+        self.assertTrue(items)
+        self.assertTrue(all(isinstance(item, str) for item in items))
+        from Abertis import tpdata as _tp
+        _version, tps = _tp.load_transponders(
+            str(SHARE / "abertis_transponders.json"))
+        scanner = self.screen_mod.AbertisScannerScreen(session, [tps[0]])
+        scanner._add_row("Test Channel", None, False, {"name": "Test Channel"})
+        items = scanner["ch_list"]._list
+        self.assertTrue(items)
+        self.assertTrue(all(isinstance(item, str) for item in items))
+        self.assertIn(scanner._on_selection_changed,
+                      scanner["ch_list"].onSelectionChanged)
+        select["sat_list"].setCurrentIndex(0)
+        self.assertEqual(select._current_row(), select.rows[0])
+
+    def test_scan_reads_active_frontend_and_clears_on_lock_loss(self):
+        from unittest.mock import Mock
+        from Abertis import tpdata
+        _, tps = tpdata.load_transponders(self.config.TP_JSON)
+        screen = self.screen_mod.AbertisScannerScreen(FakeSession(), [tps[0]])
+        screen.phase = "scan"
+        screen.controller = self.screen_mod.scanctrl.ScanController(screen.session)
+        scan = screen.controller.scan = Mock()
+        scan.getProgress.return_value = 10
+        readings = {"tuner_locked": 1, "tuner_signal_quality": 49152,
+                    "tuner_signal_power": 32768, "tuner_signal_quality_db": 1150}
+        scan.getFrontend.return_value.getFrontendStatus.side_effect = lambda d: d.update(readings)
+        screen._poll_inner()
+        self.assertIn("75%", screen["sig_snr"].text)
+        self.assertIn("11.50 dB", screen["sig_snr"].text)
+        self.assertEqual(screen["sig_agc"].text, "AGC: 50%")
+        self.assertEqual(screen["sig_lock"].text, "LOCKED")
+        readings["tuner_signal_power"] = 118
+        screen._poll_inner()
+        self.assertEqual(screen["sig_agc"].text, "AGC: ~93%")
+        screen.controller.scan = None
+        screen._show_signal(screen.controller.signal_status(), last=True)
+        self.assertEqual(screen["sig_lock"].text, "TP: LOCKED")
+        screen.controller.scan = scan
+        readings.update(tuner_locked=0, tuner_signal_quality=0,
+                        tuner_signal_power=0, tuner_signal_quality_db=-1)
+        screen._poll_inner()
+        self.assertEqual(screen["sig_lock"].text, "NO LOCK")
+        self.assertEqual(screen["sig_snr"].text, "SNR: 0%")
+        self.assertEqual(screen["sig_agc"].text, "AGC: 0%")
+
+    def test_signal_bars_brighten_independently_in_yellow_and_red(self):
+        from unittest.mock import Mock, patch
+        screen = self.screen_mod.AbertisScannerScreen(FakeSession(), [])
+        snr = screen["snr_fill"].instance = Mock()
+        agc = screen["agc_fill"].instance = Mock()
+        screen["sig_lock"].instance = Mock()
+
+        def colors(quality, power):
+            screen._show_signal({"tuner_locked": True, "tuner_signal_quality": quality,
+                                 "tuner_signal_power": power})
+            return [meter.setBackgroundColor.call_args.args[0].to_bytes(3, "big")
+                    for meter in (snr, agc)]
+
+        with patch("enigma.eSize", create=True), patch("enigma.gRGB", create=True, new=int):
+            yellow_low, red_high = colors(6554, 65535)
+            yellow_mid, red_mid = colors(32768, 32768)
+            yellow_high, red_low = colors(65535, 6554)
+            self.assertTrue(yellow_low[1] < yellow_mid[1] < yellow_high[1])
+            self.assertTrue(red_low[0] < red_mid[0] < red_high[0])
+            for r, g, b in (yellow_low, yellow_mid, yellow_high):
+                self.assertTrue(r >= g > 4 * b)
+            for r, g, b in (red_low, red_mid, red_high):
+                self.assertGreater(r, 3 * max(g, b))
+
+    def test_agc_estimate_needs_lock_and_quality_and_drives_meter(self):
+        from unittest.mock import Mock, patch
+        screen = self.screen_mod.AbertisScannerScreen(FakeSession(), [])
+        meter = screen["agc_fill"].instance = Mock()
+        screen["snr_fill"].instance = None
+        screen["sig_lock"].instance = Mock()
+        status = {"tuner_signal_power": 118, "tuner_locked": True}
+        with patch("enigma.eSize", create=True, new=lambda w, h: (w, h)), \
+                patch("enigma.gRGB", create=True):
+            screen._show_signal(status)
+            self.assertEqual(screen["sig_agc"].text, "AGC: --")
+            for quality, expected in ((16384, 45), (32768, 75), (58500, 97), (65535, 100)):
+                status["tuner_signal_quality"] = quality
+                screen._show_signal(status)
+                self.assertEqual(screen["sig_agc"].text, "AGC: ~%d%%" % expected)
+                meter.resize.assert_called_with((round(512 * expected / 100), 9))
+            meter.reset_mock()
+            status["tuner_locked"] = False
+            screen._show_signal(status)
+            self.assertEqual(screen["sig_agc"].text, "AGC: --")
+            meter.hide.assert_called_once()
+            status.update(tuner_locked=True, tuner_signal_power=65535)
+            screen._show_signal(status)
+            self.assertEqual(screen["sig_agc"].text, "AGC: 100%")
+
+    def test_overall_percent_tracks_extract_progress(self):
+        from Abertis import tpdata as _tp
+        _version, tps = _tp.load_transponders(
+            str(SHARE / "abertis_transponders.json"))
+        tp = [t for t in tps if t.freq_khz == 11302000][0]
+        screen = self.screen_mod.AbertisScannerScreen(FakeSession(), [tp])
+        self.assertEqual(screen._overall_percent(), 0)
+        screen.phase = "extract"
+        screen._extract_done = 4
+        screen._extract_total = 10
+        self.assertEqual(screen._overall_percent(), 40)
+        screen.phase = "done"
+        self.assertEqual(screen._overall_percent(), 100)
+
+    def test_on_scan_opens_scanner_screen(self):
+        # Regression (live crash 00:24:45): _on_scan called a missing
+        # self._save_state instead of the module-level _save_state().
+        session = FakeSession()
+        screen = self.screen_mod.AbertisSatSelectScreen(session)
+        screen._on_scan()
+        self.assertEqual(len(session.opened), 1)
+        self.assertIs(session.opened[0][0],
+                      self.screen_mod.AbertisScannerScreen)
+
+    def test_close_callbacks_accept_no_argument(self):
+        # Regression (live crash 01:11:21): OE-A openWithCallback invokes
+        # the callback with zero args when a screen closes with close().
+        session = FakeSession()
+        select = self.screen_mod.AbertisSatSelectScreen(session)
+        select._on_manager_closed()
+        manager = self.screen_mod.AbertisTpManagerScreen(session)
+        manager._on_editor_closed()
+        from Abertis import tpdata as _tp
+        _version, tps = _tp.load_transponders(
+            str(SHARE / "abertis_transponders.json"))
+        tp = [t for t in tps if t.freq_khz == 11302000][0]
+        scanner = self.screen_mod.AbertisScannerScreen(session, [tp])
+        scanner._on_tp_manager_closed()
+
+    def test_sat_selection_logic(self):
+        from Abertis import tpdata
+        _version, tps = tpdata.load_transponders(
+            str(SHARE / "abertis_transponders.json"))
+        groups = tpdata.group_by_orb(tps)
+        selection = self.screen_mod.SatSelection(groups)
+        self.assertEqual(len(selection.selected_transponders()), 40)
+        self.assertFalse(selection.toggle_orb(-300))
+        self.assertEqual(len(selection.selected_transponders()), 28)
+        self.assertTrue(selection.toggle_orb(-300))
+        selection.toggle_all_configured()
+        self.assertEqual(selection.selected_transponders(), [])
+        selection.toggle_all_configured()
+        self.assertEqual(len(selection.selected_transponders()), 40)
+
+    def test_sat_rows(self):
+        from Abertis import tpdata
+        _version, tps = tpdata.load_transponders(
+            str(SHARE / "abertis_transponders.json"))
+        groups = tpdata.group_by_orb(tps)
+        selection = self.screen_mod.SatSelection(groups, checked=[-300])
+        rows = self.screen_mod.build_sat_rows(groups, selection)
+        self.assertEqual(rows[0][1], "sat")
+        self.assertEqual(rows[0][2], -300)
+        self.assertIn("30.0W", rows[0][0])
+        self.assertIn("Hispasat", rows[0][0])
+        self.assertIn("12 TPs", rows[0][0])
+        self.assertEqual(rows[-3][1], "auto")
+        self.assertEqual(rows[-2][1], "sync")
+        self.assertEqual(rows[-1][1], "toggleall")
+
+    def test_sat_select_screen_instantiates(self):
+        screen = self.screen_mod.AbertisSatSelectScreen(FakeSession())
+        self.assertEqual([r[1] for r in screen.rows[len(screen.groups):]],
+                         ["auto", "sync", "toggleall"])
+        self.assertTrue(screen.rows[0][0].startswith("[ ]") or
+                        screen.rows[0][0].startswith("[x]"))
+
+    def test_manager_screen_instantiates(self):
+        screen = self.screen_mod.AbertisTpManagerScreen(FakeSession())
+        self.assertEqual(len(screen.transponders), 40)
+        self.assertEqual(len(screen["tp_list"]._list), 40)
+
+    def test_skins_are_well_formed_xml(self):
+        import xml.etree.ElementTree as ET
+        for cls in (self.screen_mod.AbertisSatSelectScreen,
+                    self.screen_mod.AbertisScannerScreen,
+                    self.screen_mod.AbertisTpManagerScreen,
+                    self.screen_mod.AbertisTpEditorScreen):
+            root = ET.fromstring(cls.skin)
+            self.assertEqual(root.tag, "screen")
+            self.assertTrue(root.findall("widget"))
+            # OE-A eListbox/eLabel reject DreamOS-only attributes; the
+            # resulting skin errors broke list widget attachment.
+            self.assertNotIn("selectionDia", cls.skin)
+            self.assertNotIn("cornerDia", cls.skin)
+
+    def test_editor_add_and_save(self):
+        tps = []
+        editor = self.screen_mod.AbertisTpEditorScreen(
+            FakeSession(), None, tps, 9, lambda: None)
+        editor.keySave()
+        self.assertEqual(len(tps), 1)
+        self.assertEqual(editor.closed_with, "saved")
+        self.assertTrue(Path(self.config.TP_JSON).exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

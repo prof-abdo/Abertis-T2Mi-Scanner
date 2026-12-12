@@ -5,6 +5,10 @@ each satellite, sorted by UHD, HD, SD and radio.
 
 ## Installation
 
+Upgrading from a version before 1.4.0? Close the scanner and use the command
+below once to migrate the package and its settings. Do not uninstall the
+previous package first: its removal hook deletes generated bouquets.
+
 Run the same command as root for a fresh install or an update. It selects
 the latest stable GitHub release, checks the IPK's SHA-256 before installation
 and skips installation if the same or a newer version is already installed:
@@ -14,7 +18,7 @@ wget -qO- https://raw.githubusercontent.com/prof-abdo/Abertis-T2Mi-Scanner/main/
 ```
 
 Restart the GUI, then open **Plugins → Abertis / T2Mi Scanner**.
-Keep the receiver online during first launch. Titanium checks for five
+Keep the receiver online during first launch. The scanner checks for five
 system Astra files, installs missing components and preserves existing files.
 Playback uses its own configuration on port 9997.
 
@@ -42,9 +46,8 @@ receivers require compatible binaries in the image's `astra-sm` feed.
 
 ## Development
 
-The original package identifier is retained for upgrades from Titanium.
 Run `python -m unittest discover -s tests` to test the scanner.
-Build with `python build_ipk_titanium.py`. To refresh the pinned runtime
+Build with `python build_ipk.py`. To refresh the pinned runtime
 assets from CiefpSettingsT2miAbertis, run `python tools/fetch_ciefp_astra.py`.
 The archive URL, revision and checksums are recorded in
-`TitaniumAbertis/usr/share/titaniumabertis/astra-sm/SOURCE.json`.
+`AbertisScanner/usr/share/abertisscanner/astra-sm/SOURCE.json`.

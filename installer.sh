@@ -3,11 +3,14 @@
 set -eu
 
 repo=prof-abdo/Abertis-T2Mi-Scanner
-package=enigma2-plugin-systemplugins-titaniumabertis
+package=enigma2-plugin-systemplugins-abertisscanner
+plugin=/usr/lib/enigma2/python/Plugins/SystemPlugins/Abertis
+previous=
 
 fail() { echo "Abertis / T2Mi Scanner: $*" >&2; exit 1; }
 idle() {
-    [ ! -e /tmp/titaniumabertis.scan.lock ] || fail "Scan in progress. Try again after it finishes."
+    [ ! -e /tmp/abertisscanner.scan.lock ] || fail "Scan in progress. Try again after it finishes."
+    [ -z "$previous" ] || [ ! -e "/tmp/$previous.scan.lock" ] || fail "Scan in progress. Try again after it finishes."
 }
 
 [ "$(id -u)" = 0 ] || fail "Run as root."
@@ -19,6 +22,30 @@ case "$(uname -m)" in
     aarch64|arm64|arm*|mips*) ;;
     *) fail "Unsupported receiver architecture." ;;
 esac
+# Discover the previous package from its owned files, not a fixed version.
+if [ "${1:-}" != "--stage" ] && [ -f "$plugin/plugin.py" ]; then
+    owner=$(opkg search "$plugin/plugin.py" | awk 'NR == 1 {print $1}')
+    case "$owner" in
+        "$package")
+            # Resume if power was lost after opkg transferred the files.
+            for init in /etc/init.d/astra-*abertis; do
+                [ -f "$init" ] || continue
+                candidate=${init##*/astra-}
+                old="enigma2-plugin-systemplugins-$candidate"
+                if opkg files "$old" 2>/dev/null | grep -Fxq "/usr/lib/$candidate/scripts/abertis"; then
+                    previous=$candidate
+                    break
+                fi
+            done
+            ;;
+        enigma2-plugin-systemplugins-*abertis)
+            previous=${owner#enigma2-plugin-systemplugins-}
+            opkg files "$owner" | grep -Fxq "/etc/init.d/astra-$previous" ||
+                fail "Unrecognized scanner package."
+            ;;
+        *) fail "Cannot verify ownership of the existing scanner." ;;
+    esac
+fi
 idle
 # Resolve the version and checksum together so a new release during the
 # download cannot change which file is verified.
@@ -51,11 +78,17 @@ if [ "${1:-}" = "--stage" ] && [ -z "$installed" ]; then
     fail "Scanner is no longer installed."
 fi
 if [ -n "$installed" ] && opkg compare-versions "$installed" '>=' "$version"; then
+    if [ -n "$previous" ]; then
+        idle
+        python3 "$plugin/migrate.py" "$previous"
+        echo "Migration complete. Restart the GUI."
+        exit 0
+    fi
     echo "Abertis / T2Mi Scanner $installed already installed."
     exit 0
 fi
 
-dir=$(mktemp -d /tmp/titanium.XXXXXX)
+dir=$(mktemp -d /tmp/scanner.XXXXXX)
 trap 'rm -f "$dir/$file"; rmdir "$dir"' EXIT
 trap 'exit 1' HUP INT TERM
 echo "Downloading Abertis / T2Mi Scanner $version..."
@@ -66,5 +99,12 @@ if [ "${1:-}" = "--stage" ]; then
     mv "$dir/$file" "$2/scanner.ipk"
     exit 0
 fi
-opkg install "$dir/$file"
+if [ -n "$previous" ]; then
+    # Transfer the shared plugin files before retiring the old package.
+    opkg --force-overwrite install "$dir/$file"
+    idle
+    python3 "$plugin/migrate.py" "$previous"
+else
+    opkg install "$dir/$file"
+fi
 echo "Restart the GUI, then open Abertis / T2Mi Scanner in Plugins."

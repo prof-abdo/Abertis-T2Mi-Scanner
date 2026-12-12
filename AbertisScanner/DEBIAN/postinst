@@ -1,0 +1,23 @@
+#!/bin/sh
+set -e
+
+chmod 755 /usr/lib/abertisscanner/astra /usr/lib/abertisscanner/scripts/abertis 2>/dev/null || true
+mkdir -p /etc/abertisscanner /etc/enigma2 /var/run
+chmod 755 /etc/init.d/astra-abertisscanner 2>/dev/null || true
+
+if [ ! -f /etc/enigma2/abertis_transponders.json ]; then
+    cp /usr/share/abertisscanner/abertis_transponders.json /etc/enigma2/abertis_transponders.json 2>/dev/null || true
+fi
+if [ ! -f /etc/enigma2/abertis_pnr.conf ]; then
+    cp /usr/share/abertisscanner/abertis_pnr.conf /etc/enigma2/abertis_pnr.conf 2>/dev/null || true
+fi
+
+if [ -d /etc/rc3.d ]; then
+    ln -sf ../init.d/astra-abertisscanner /etc/rc3.d/S99astra-abertisscanner 2>/dev/null || true
+fi
+
+if [ -f /etc/sysctl.d/99-abertis-auto.conf ]; then
+    sysctl -p /etc/sysctl.d/99-abertis-auto.conf >/dev/null 2>&1 || true
+fi
+
+exit 0

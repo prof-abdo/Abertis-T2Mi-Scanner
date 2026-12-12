@@ -8,15 +8,15 @@ import tarfile
 from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
-USR = ROOT / "TitaniumAbertis/usr"
-DATA = USR / "share/titaniumabertis/astra-sm"
+USR = ROOT / "AbertisScanner/usr"
+DATA = USR / "share/abertisscanner/astra-sm"
 COMMIT = "1ef4477188aa1dc3a14009672ea21ca59b9e0471"
 URL = "https://codeload.github.com/ciefp/CiefpSettingsT2miAbertis/tar.gz/" + COMMIT
 SHA = "af88e8b91f097c7bf5b29ebf4266edc7ea4cb3a9978fd834fe169511fb22030f"
 PREFIX = ("CiefpSettingsT2miAbertis-" + COMMIT +
           "/usr/lib/enigma2/python/Plugins/Extensions/CiefpSettingsT2miAbertis/data/")
-PRIVATE = {"arm64/astra": "lib/titaniumabertis/astra",
-           "arm64/abertis": "lib/titaniumabertis/scripts/abertis"}
+PRIVATE = {"arm64/astra": "lib/abertisscanner/astra",
+           "arm64/abertis": "lib/abertisscanner/scripts/abertis"}
 FALLBACK = ROOT / "runtime/arm64/t2mi_decap"
 
 
@@ -51,7 +51,7 @@ def assets():
             raise ValueError("Astra checksum mismatch: " + name)
         if name not in PRIVATE.values():
             yield "usr/" + name, str(path), 0o644
-    base = "usr/share/titaniumabertis/astra-sm/"
+    base = "usr/share/abertisscanner/astra-sm/"
     for name, digest in (
             ("astra", "cdddab28def5f5de7ee64d8ffd4926e4e26f2d69f4b1edf0b64e4ccf2941ce05"),
             ("t2mi_decap", "96a53da7df56f1f30658ca74a8de3b3a4f85b86e5890aa84b54422c0534026d1")):
