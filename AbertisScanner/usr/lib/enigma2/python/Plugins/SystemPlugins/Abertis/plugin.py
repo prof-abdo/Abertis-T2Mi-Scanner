@@ -126,14 +126,14 @@ def Plugins(**kwargs):
             name="Abertis / T2Mi Scanner",
             description="Multi-satellite Abertis, T2-MI & Multistream scanner (integrated BISS via astra, no OSCam required)",
             where=PluginDescriptor.WHERE_MENU,
-            icon="abertisscanner.svg",
+            icon="plugin.png",
             fnc=menu_scanner,
         ),
         PluginDescriptor(
             name="Abertis / T2Mi Scanner",
             description="Multi-satellite Abertis, T2-MI & Multistream scanner (integrated BISS via astra, no OSCam required)",
             where=PluginDescriptor.WHERE_PLUGINMENU,
-            icon="abertisscanner.svg",
+            icon="plugin.png",
             fnc=open_scanner,
         ),
     ]
