@@ -32,6 +32,11 @@ update, restart the GUI at your convenience to load the new version.
 Select satellites with **OK**, check signal with **Yellow**, start scanning
 with **Green** or manage transponders with **Blue**.
 
+An AGC percentage prefixed with `~` is an SNR-based display estimate using
+OpenATV's `FrontendInfo.getAGC` curve, not measured RF strength. It is only
+shown with a tuner lock and usable SNR when the frontend does not provide
+usable AGC (including the small counts returned by Si2166D/Si2169D).
+
 Tested on Dreambox Two (ARM64) with OpenATV 8.1 beta. ARM and MIPS
 receivers require compatible binaries in the image's `astra-sm` feed.
 

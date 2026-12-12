@@ -1399,13 +1399,14 @@ class AbertisScannerScreen(Screen):
                 self._advance()
 
     def _show_signal(self, status, last=False):
-        def percent(key):
-            value = status.get(key)
-            if not isinstance(value, (int, float)) or not 0 <= value <= 65536:
-                return "--"
-            return "%d%%" % int(value * 100 / 65536)
+        def percent(value):
+            if isinstance(value, (int, float)) and 0 <= value <= 65535:
+                return int(value * 100 / 65535)
+            return None
 
-        snr = percent("tuner_signal_quality")
+        quality = status.get("tuner_signal_quality")
+        snr_level = percent(quality)
+        snr = "--" if snr_level is None else "%d%%" % snr_level
         db = status.get("tuner_signal_quality_db")
         if isinstance(db, (int, float)) and 0 < db < 10000:
             snr += " (%.2f dB)" % (db / 100)
@@ -1414,23 +1415,34 @@ class AbertisScannerScreen(Screen):
         if last:
             state = "TP: " + state if locked is not None else "--"
         self["sig_snr"].setText("SNR: " + snr)
-        agc = percent("tuner_signal_power")
-        # Si2166D reports small nonzero counts without a calibrated scale.
         power = status.get("tuner_signal_power")
-        if agc == "0%" and power:
-            agc = "%d (raw)" % power
-        self["sig_agc"].setText("AGC: " + agc)
+        agc = percent(power)
+        prefix = ""
+        # OpenATV FrontendInfo.getAGC: Si2166D/Si2169D can return bogus
+        # low counts even without lock. Mark the SNR-derived display estimate.
+        if power is None or (agc is not None and power <= 255):
+            agc = 0 if power == 0 else None
+            if locked and snr_level is not None and quality > 0:
+                q = quality * 100 / 65535
+                if q < 35:
+                    estimate = q * 1.8
+                elif q < 70:
+                    estimate = 63 + (q - 35) * 0.8
+                else:
+                    estimate = 91 + (q - 70) * 0.3
+                agc = round(estimate)
+                prefix = "~"
+        self["sig_agc"].setText("AGC: --" if agc is None else "AGC: %s%d%%" % (prefix, agc))
         self["sig_lock"].setText(state)
         try:
             from enigma import eSize, gRGB
             sx, sy = self.ui_scale
-            for field, reading in (("snr_fill", percent("tuner_signal_quality")),
-                                   ("agc_fill", agc)):
+            for field, reading in (("snr_fill", snr_level), ("agc_fill", agc)):
                 meter = self[field].instance
                 if meter is None:
                     continue
-                if reading.endswith("%") and int(reading[:-1]):
-                    meter.resize(eSize(round(512 * sx * int(reading[:-1]) / 100),
+                if reading:
+                    meter.resize(eSize(round(512 * sx * reading / 100),
                                        round(9 * sy)))
                     meter.show()
                 else:

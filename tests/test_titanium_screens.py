@@ -497,7 +497,7 @@ class TestScreens(unittest.TestCase):
         self.assertEqual(screen["sig_lock"].text, "LOCKED")
         readings["tuner_signal_power"] = 118
         screen._poll_inner()
-        self.assertEqual(screen["sig_agc"].text, "AGC: 118 (raw)")
+        self.assertEqual(screen["sig_agc"].text, "AGC: ~93%")
         screen.controller.scan = None
         screen._show_signal(screen.controller.signal_status(), last=True)
         self.assertEqual(screen["sig_lock"].text, "TP: LOCKED")
@@ -508,6 +508,31 @@ class TestScreens(unittest.TestCase):
         self.assertEqual(screen["sig_lock"].text, "NO LOCK")
         self.assertEqual(screen["sig_snr"].text, "SNR: 0%")
         self.assertEqual(screen["sig_agc"].text, "AGC: 0%")
+
+    def test_agc_estimate_needs_lock_and_quality_and_drives_meter(self):
+        from unittest.mock import Mock, patch
+        screen = self.screen_mod.AbertisScannerScreen(FakeSession(), [])
+        meter = screen["agc_fill"].instance = Mock()
+        screen["snr_fill"].instance = None
+        screen["sig_lock"].instance = Mock()
+        status = {"tuner_signal_power": 118, "tuner_locked": True}
+        with patch("enigma.eSize", create=True, new=lambda w, h: (w, h)), \
+                patch("enigma.gRGB", create=True):
+            screen._show_signal(status)
+            self.assertEqual(screen["sig_agc"].text, "AGC: --")
+            for quality, expected in ((16384, 45), (32768, 75), (58500, 97), (65535, 100)):
+                status["tuner_signal_quality"] = quality
+                screen._show_signal(status)
+                self.assertEqual(screen["sig_agc"].text, "AGC: ~%d%%" % expected)
+                meter.resize.assert_called_with((round(512 * expected / 100), 9))
+            meter.reset_mock()
+            status["tuner_locked"] = False
+            screen._show_signal(status)
+            self.assertEqual(screen["sig_agc"].text, "AGC: --")
+            meter.hide.assert_called_once()
+            status.update(tuner_locked=True, tuner_signal_power=65535)
+            screen._show_signal(status)
+            self.assertEqual(screen["sig_agc"].text, "AGC: 100%")
 
     def test_overall_percent_tracks_extract_progress(self):
         from Abertis import tpdata as _tp
