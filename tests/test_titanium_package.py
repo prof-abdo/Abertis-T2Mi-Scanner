@@ -33,7 +33,7 @@ class TestTitaniumPackage(unittest.TestCase):
         text = (PKG / "DEBIAN" / "control").read_text(encoding="utf-8")
         self.assertIn("Package: enigma2-plugin-systemplugins-titaniumabertis", text)
         self.assertIn("Depends: enigma2, python3-core", text.splitlines())
-        self.assertIn("Version: 1.0.48", text)
+        self.assertIn("Version: 1.1.1", text)
 
     def test_prerm_restores_only_on_removal(self):
         text = (PKG / "DEBIAN" / "prerm").read_text(encoding="utf-8")
@@ -52,6 +52,8 @@ class TestTitaniumPackage(unittest.TestCase):
         self.assertIn(PLUGIN + "/plugin.py", names)
         self.assertIn(PLUGIN + "/scanner_screen.py", names)
         self.assertIn(PLUGIN + "/titaniumabertis.svg", names)
+        for asset in ("mark.png", "orbit.png"):
+            self.assertIn(PLUGIN + "/" + asset, names)
         self.assertIn("usr/lib/titaniumabertis/astra", names)
         self.assertIn("etc/init.d/astra-titaniumabertis", names)
         self.assertIn("usr/share/titaniumabertis/abertis_transponders.json", names)

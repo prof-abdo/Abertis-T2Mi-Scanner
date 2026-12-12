@@ -27,7 +27,6 @@ def getConfigListEntry(text, configelement):
     # (text, element) tuple is exactly what ConfigListScreen expects.
     return (text, configelement)
 from Components.Label import Label
-from Components.MenuList import MenuList
 from Components.ProgressBar import ProgressBar
 from Components.config import (ConfigInteger, ConfigSelection, ConfigText,
                                ConfigYesNo)
@@ -37,6 +36,7 @@ from enigma import eTimer
 
 from . import bouquet as bouquet_mod
 from . import astracore
+from . import control_skin as ui
 from . import builder, config, e2, enosat, keys as keys_mod, manifest, scanctrl, tpdata
 from .feeds import discover_data_services
 from .tpdata import Transponder, group_by_orb, load_transponders, save_transponders
@@ -180,9 +180,8 @@ def _nav_shadow(screen):
 def _list_move(screen, name, delta):
     """Move the list selection with the native MenuList helpers.
 
-    Items must be plain strings.  In OE-A's listbox content a 1-element
-    tuple marks a *non-selectable* header row, so moveSelection() skips
-    every row, wraps around and leaves the cursor on 0 (live bug 1.0.24).
+    Use native multi-content rows or plain strings. OE-A treats a
+    one-element tuple as a non-selectable header.
     """
     try:
         lst = screen[name]
@@ -228,7 +227,8 @@ def _fit_skin(screen):
         sx, sy = desktop.width() / 1920, desktop.height() / 1080
     except ImportError:
         sx = sy = 1
-    screen.progress_size = (round(512 * sx), round(14 * sy))
+    screen.ui_scale = sx, sy
+    screen.progress_size = (round(416 * sx), round(14 * sy))
     root = ET.fromstring(screen.skin)
     root.set("flags", "wfNoBorder")
     for node in root.iter():
@@ -247,21 +247,7 @@ def _fit_skin(screen):
 
 
 class AbertisSatSelectScreen(Screen):
-    # Full-HD skin reconstructed from the Titanium original
-    # (scanner_screen.so fragments + DM920 screenshots, forum post 1059290198).
-    skin = """
-<screen name="AbertisSatSelectScreen" position="0,0" size="1920,1080" title="Select Satellite(s) to Scan" backgroundColor="#10141b">
-  <widget name="hdr_title" position="58,36" size="1200,44" font="Bold;28" foregroundColor="#ffffff" backgroundColor="#10141b" transparent="1" />
-  <widget name="session_badge" position="1650,40" size="210,36" font="Bold;22" halign="right" valign="center" foregroundColor="#32b9de" backgroundColor="#10141b" />
-  <eLabel position="0,92" size="1920,5" backgroundColor="#00ff96" zPosition="3" />
-  <widget name="info_lbl" position="60,114" size="1800,52" font="Regular;23" valign="center" foregroundColor="#32b9de" backgroundColor="#0a0d12" transparent="1" zPosition="3" />
-  <widget name="sat_list" position="56,210" size="1808,600" font="Regular;30" itemHeight="60" enableWrapAround="1" backgroundColor="#0a0d12" foregroundColor="#ffffff" backgroundColorSelected="#00ff96" foregroundColorSelected="#000000" scrollbarMode="showOnDemand" transparent="1" zPosition="3" />
-  <widget name="tip_lbl" position="60,834" size="1740,50" font="Regular;24" halign="center" valign="center" foregroundColor="#32b9de" backgroundColor="#0a0d12" transparent="1" zPosition="3" />
-  <widget name="key_red" position="58,910" size="430,52" font="Bold;22" halign="center" valign="center" backgroundColor="#9f1313" foregroundColor="#ffffff" />
-  <widget name="key_green" position="504,910" size="430,52" font="Bold;22" halign="center" valign="center" backgroundColor="#1f771f" foregroundColor="#ffffff" />
-  <widget name="key_yellow" position="950,910" size="430,52" font="Bold;22" halign="center" valign="center" backgroundColor="#b58900" foregroundColor="#000000" />
-  <widget name="key_blue" position="1396,910" size="430,52" font="Bold;22" halign="center" valign="center" backgroundColor="#185a9d" foregroundColor="#ffffff" />
-</screen>"""
+    skin = ui.satellite()
 
     def __init__(self, session):
         Screen.__init__(self, session)
@@ -283,14 +269,12 @@ class AbertisSatSelectScreen(Screen):
         self._tester_timer = None
         self._tester_cleanup_registered = False
         self.rows = []
-        self["hdr_title"] = Label(_("ABERTIS / T2-MI — SELECT SATELLITE(S)"))
-        self["session_badge"] = Label("TITANIUM")
-        self["sat_list"] = MenuList([])
-        self["info_lbl"] = Label(
-            _("ABERTIS TRANSPONDERS  (abertis_transponders.json)"))
-        self["tip_lbl"] = Label(
-            _("OK: toggle  ·  GREEN = Scan  ·  YELLOW: Test Signal  ·  "
-              "BLUE/MENU: TPs"))
+        self["hdr_title"] = Label("Abertis / T2Mi Scanner")
+        self["session_badge"] = Label(_("Satellite selection"))
+        self["sat_list"] = ui.table_list(self, "sat_list")
+        for field in ("info_lbl", "tip_lbl", "orbit_pos", "orbit_name", "orbit_detail"):
+            self[field] = Label("")
+        self["sat_list"].onSelectionChanged.append(self._preview)
         self["key_red"] = Label(_("Close"))
         self["key_green"] = Label(_("Scan"))
         self["key_yellow"] = Label(_("Test Signal"))
@@ -329,22 +313,55 @@ class AbertisSatSelectScreen(Screen):
 
     def _reload_groups(self):
         self.groups = group_by_orb(self.transponders)
+        self._by_orbit = dict(self.groups)
 
     def _refresh(self):
         self.rows = build_sat_rows(
             self.groups, self.selection,
             signal_summary=getattr(self, "_signal_summary", None))
-        # Plain strings: 1-element tuples are non-selectable header rows
-        # in the OE-A listbox content and block all navigation.
-        self["sat_list"].setList([row[0] for row in self.rows])
-        self._nav_index = {"sat_list": 0}
-        try:
-            self["info_lbl"].setText(
-                "ABERTIS TRANSPONDERS  (abertis_transponders.json)"
-                "  ·  %d TPs selected" % len(
-                    self.selection.selected_transponders()))
-        except Exception:
-            pass
+        lst = self["sat_list"]
+        index = max(0, min(lst.getCurrentIndex(), len(self.rows) - 1))
+        items = []
+        for text, kind, orb in self.rows:
+            if kind == "sat":
+                tps = self._by_orbit[orb]
+                cells = ("ON" if orb in self.selection.checked else "OFF",
+                         config.orbital_str(orb), tpdata.sat_name(orb), len(tps),
+                         sum(len(tp.pids) for tp in tps),
+                         "/".join(sorted({tp.title_kind for tp in tps})))
+            else:
+                cells = (text,)
+            items.append(ui.row(lst, text, cells))
+        lst.setList(items)
+        lst.setCurrentIndex(index)
+        self._nav_index = {"sat_list": index}
+        self["info_lbl"].setText(_("Satellites selected: %d / %d     •     Transponders: %d") % (
+            len(self.selection.selected_orbs()), len(self.groups),
+            len(self.selection.selected_transponders())))
+        self._preview()
+
+    def _preview(self):
+        row = self._current_row()
+        if not row:
+            return
+        kind, orb = row[1:]
+        if kind == "sat":
+            tps = self._by_orbit[orb]
+            heading, name = config.orbital_str(orb), tpdata.sat_name(orb)
+            detail = _("%d transponders   /   %d PIDs") % (
+                len(tps), sum(len(tp.pids) for tp in tps))
+            tip = _("OK   Deselect satellite") if orb in self.selection.checked else _("OK   Select satellite")
+        else:
+            heading = _("Tools")
+            name, detail = {
+                "auto": (_("Auto-detect"), _("Find data PIDs in lamedb")),
+                "sync": (_("Enosat"), _("Update transponders online")),
+                "toggleall": (_("All satellites"), _("Select or clear the full list")),
+            }[kind]
+            tip = _("OK   Apply")
+        for key, value in zip(("orbit_pos", "orbit_name", "orbit_detail", "tip_lbl"),
+                              (heading, name, detail, tip)):
+            self[key].setText(value)
 
     def _current_row(self):
         try:
@@ -353,7 +370,7 @@ class AbertisSatSelectScreen(Screen):
             return None
         if not current:
             return None
-        text = current[0] if isinstance(current, tuple) else current
+        text = current[0] if isinstance(current, (tuple, list)) else current
         for row in self.rows:
             if row[0] == text:
                 return row
@@ -678,74 +695,7 @@ def build_row_text(meta):
 
 
 class AbertisScannerScreen(Screen):
-    # Full-HD skin reconstructed from the Titanium original
-    # (scanner_screen.so fragments + DM920 screenshots, forum post 1059290198).
-    skin = """
-<screen name="AbertisScannerScreen" position="0,0" size="1920,1080" title="Abertis / T2-MI Live Discovery Scan" backgroundColor="#10141b">
-  <widget name="hdr_title" position="58,36" size="1300,44" font="Bold;28" foregroundColor="#ffffff" backgroundColor="#10141b" transparent="1" />
-  <widget name="session_badge" position="1480,40" size="380,36" font="Bold;22" halign="right" valign="center" foregroundColor="#ff6622" backgroundColor="#10141b" />
-  <eLabel position="0,92" size="1920,5" backgroundColor="#00ff96" zPosition="3" />
-  <widget name="pod0_box" position="60,106" size="290,84" backgroundColor="#0a0d12" borderColor="#9aa2aa" borderWidth="2" zPosition="2"  text=" "/>
-  <widget name="pod1_box" position="362,106" size="290,84" backgroundColor="#0a0d12" borderColor="#32b9de" borderWidth="2" zPosition="2"  text=" "/>
-  <widget name="pod2_box" position="664,106" size="290,84" backgroundColor="#0a0d12" borderColor="#c586e8" borderWidth="2" zPosition="2"  text=" "/>
-  <widget name="pod3_box" position="966,106" size="290,84" backgroundColor="#0a0d12" borderColor="#32b9de" borderWidth="2" zPosition="2"  text=" "/>
-  <widget name="pod4_box" position="1268,106" size="290,84" backgroundColor="#0a0d12" borderColor="#00ff96" borderWidth="2" zPosition="2"  text=" "/>
-  <widget name="pod5_box" position="1570,106" size="290,84" backgroundColor="#0a0d12" borderColor="#ffaa00" borderWidth="2" zPosition="2"  text=" "/>
-  <widget name="pod0_lbl" position="60,112" size="290,26" font="Regular;19" halign="center" foregroundColor="#9aa2aa" backgroundColor="#0a0d12" transparent="1" zPosition="3" />
-  <widget name="pod1_lbl" position="362,112" size="290,26" font="Regular;19" halign="center" foregroundColor="#9aa2aa" backgroundColor="#0a0d12" transparent="1" zPosition="3" />
-  <widget name="pod2_lbl" position="664,112" size="290,26" font="Regular;19" halign="center" foregroundColor="#9aa2aa" backgroundColor="#0a0d12" transparent="1" zPosition="3" />
-  <widget name="pod3_lbl" position="966,112" size="290,26" font="Regular;19" halign="center" foregroundColor="#9aa2aa" backgroundColor="#0a0d12" transparent="1" zPosition="3" />
-  <widget name="pod4_lbl" position="1268,112" size="290,26" font="Regular;19" halign="center" foregroundColor="#9aa2aa" backgroundColor="#0a0d12" transparent="1" zPosition="3" />
-  <widget name="pod5_lbl" position="1570,112" size="290,26" font="Regular;19" halign="center" foregroundColor="#9aa2aa" backgroundColor="#0a0d12" transparent="1" zPosition="3" />
-  <widget name="pod0_val" position="60,140" size="290,44" font="Bold;32" halign="center" foregroundColor="#ffffff" backgroundColor="#0a0d12" transparent="1" zPosition="3" />
-  <widget name="pod1_val" position="362,140" size="290,44" font="Bold;32" halign="center" foregroundColor="#32b9de" backgroundColor="#0a0d12" transparent="1" zPosition="3" />
-  <widget name="pod2_val" position="664,140" size="290,44" font="Bold;32" halign="center" foregroundColor="#c586e8" backgroundColor="#0a0d12" transparent="1" zPosition="3" />
-  <widget name="pod3_val" position="966,140" size="290,44" font="Bold;32" halign="center" foregroundColor="#32b9de" backgroundColor="#0a0d12" transparent="1" zPosition="3" />
-  <widget name="pod4_val" position="1268,140" size="290,44" font="Bold;32" halign="center" foregroundColor="#00ff96" backgroundColor="#0a0d12" transparent="1" zPosition="3" />
-  <widget name="pod5_val" position="1570,140" size="290,44" font="Bold;32" halign="center" foregroundColor="#ffaa00" backgroundColor="#0a0d12" transparent="1" zPosition="3" />
-  <eLabel text="&gt;&gt; ABERTIS PROGRESS &amp; SIGNAL" position="60,206" size="640,36" font="Bold;25" foregroundColor="#ff6622" backgroundColor="#10141b" transparent="1" zPosition="2" />
-  <widget name="prog_box" position="60,246" size="640,302" backgroundColor="#0a0d12" borderColor="#ff6622" borderWidth="2" zPosition="2"  text=" "/>
-  <widget name="scan_sat" position="76,262" size="608,34" font="Bold;24" foregroundColor="#32b9de" backgroundColor="#0a0d12" valign="center" transparent="1" zPosition="3" />
-  <widget name="scan_state" position="76,302" size="608,36" font="Bold;26" foregroundColor="#ffffff" backgroundColor="#0a0d12" valign="center" transparent="1" zPosition="3" />
-  <widget name="scan_tp" position="76,344" size="608,30" font="Regular;20" foregroundColor="#e2e6ea" backgroundColor="#0a0d12" valign="center" transparent="1" zPosition="3" />
-  <widget name="prog_bar_bg" position="76,384" size="520,22" backgroundColor="#131c29" zPosition="3" />
-  <widget name="prog_bar_fill" position="80,388" size="1,14" backgroundColor="#ff6622" zPosition="4" />
-  <widget name="prog_pct" position="604,380" size="80,30" font="Bold;24" halign="right" valign="center" foregroundColor="#ff6622" backgroundColor="#0a0d12" transparent="1" zPosition="3" />
-  <widget name="scan_meta" position="76,420" size="608,28" font="Regular;18" foregroundColor="#9aa2aa" backgroundColor="#0a0d12" valign="center" transparent="1" zPosition="3" />
-  <eLabel position="76,456" size="608,2" backgroundColor="#28303d" zPosition="3" />
-  <widget name="sig_snr" position="76,466" size="300,30" font="Bold;20" foregroundColor="#00ff96" backgroundColor="#0a0d12" valign="center" transparent="1" zPosition="3" />
-  <widget name="sig_lock" position="376,466" size="300,30" font="Bold;20" halign="right" foregroundColor="#00ff96" backgroundColor="#0a0d12" valign="center" transparent="1" zPosition="3" />
-  <widget name="sig_agc" position="76,502" size="608,28" font="Regular;20" foregroundColor="#32b9de" backgroundColor="#0a0d12" valign="center" transparent="1" zPosition="3" />
-  <eLabel position="76,538" size="608,2" backgroundColor="#28303d" zPosition="3" />
-  <widget name="last_srv" position="76,548" size="608,64" font="Regular;18" foregroundColor="#e2e6ea" backgroundColor="#0a0d12" valign="top" transparent="1" zPosition="3" />
-  <eLabel text="&gt;&gt; CHANNEL INSPECTOR" position="60,564" size="640,36" font="Bold;25" foregroundColor="#32b9de" backgroundColor="#10141b" transparent="1" zPosition="2" />
-  <widget name="insp_box" position="60,606" size="640,340" backgroundColor="#0a0d12" borderColor="#32b9de" borderWidth="2" zPosition="2"  text=" "/>
-  <widget name="det_title" position="76,620" size="608,38" font="Bold;26" foregroundColor="#ffffff" backgroundColor="#0a0d12" valign="center" transparent="1" zPosition="3" />
-  <widget name="det_prov" position="76,666" size="608,28" font="Regular;20" foregroundColor="#32b9de" backgroundColor="#0a0d12" valign="center" transparent="1" zPosition="3" />
-  <widget name="det_tp" position="76,700" size="608,28" font="Regular;20" foregroundColor="#e2e6ea" backgroundColor="#0a0d12" valign="center" transparent="1" zPosition="3" />
-  <widget name="det_pids" position="76,734" size="608,28" font="Regular;19" foregroundColor="#9aa2aa" backgroundColor="#0a0d12" valign="center" transparent="1" zPosition="3" />
-  <widget name="det_diff" position="76,768" size="608,60" font="Regular;20" foregroundColor="#ffaa00" backgroundColor="#0a0d12" valign="top" transparent="1" zPosition="3" />
-  <widget name="det_hint" position="76,900" size="608,30" font="Regular;18" foregroundColor="#9aa2aa" backgroundColor="#0a0d12" valign="center" transparent="1" zPosition="3" />
-  <widget name="tab_0" position="724,206" size="180,40" font="Bold;20" halign="center" valign="center" backgroundColor="#00ff96" foregroundColor="#000000" zPosition="3" />
-  <widget name="tab_1" position="915,206" size="180,40" font="Bold;20" halign="center" valign="center" backgroundColor="#131c29" foregroundColor="#9aa2aa" zPosition="3" />
-  <widget name="tab_2" position="1106,206" size="180,40" font="Bold;20" halign="center" valign="center" backgroundColor="#131c29" foregroundColor="#9aa2aa" zPosition="3" />
-  <widget name="tab_3" position="1297,206" size="180,40" font="Bold;20" halign="center" valign="center" backgroundColor="#131c29" foregroundColor="#9aa2aa" zPosition="3" />
-  <widget name="tab_4" position="1488,206" size="180,40" font="Bold;20" halign="center" valign="center" backgroundColor="#131c29" foregroundColor="#9aa2aa" zPosition="3" />
-  <widget name="tab_5" position="1679,206" size="180,40" font="Bold;20" halign="center" valign="center" backgroundColor="#131c29" foregroundColor="#9aa2aa" zPosition="3" />
-  <widget name="ch_border" position="716,246" size="1144,700" backgroundColor="#0a0d12" borderColor="#1f771f" borderWidth="2" zPosition="2"  text=" "/>
-  <eLabel text="STATUS" position="740,254" size="120,28" font="Bold;17" foregroundColor="#9aa2aa" backgroundColor="#0a0d12" transparent="1" zPosition="3" />
-  <eLabel text="TYPE" position="866,254" size="90,28" font="Bold;17" foregroundColor="#9aa2aa" backgroundColor="#0a0d12" transparent="1" zPosition="3" />
-  <eLabel text="CHANNEL" position="962,254" size="430,28" font="Bold;17" foregroundColor="#9aa2aa" backgroundColor="#0a0d12" transparent="1" zPosition="3" />
-  <eLabel text="CODEC" position="1398,254" size="150,28" font="Bold;17" foregroundColor="#9aa2aa" backgroundColor="#0a0d12" transparent="1" zPosition="3" />
-  <eLabel text="MUX / PID" position="1554,254" size="150,28" font="Bold;17" foregroundColor="#9aa2aa" backgroundColor="#0a0d12" transparent="1" zPosition="3" />
-  <eLabel text="ACCESS" position="1710,254" size="140,28" font="Bold;17" halign="right" foregroundColor="#9aa2aa" backgroundColor="#0a0d12" transparent="1" zPosition="3" />
-  <widget name="ch_list" position="724,286" size="1128,652" font="Regular;24" itemHeight="48" enableWrapAround="1" backgroundColor="#0a0d12" foregroundColor="#ffffff" backgroundColorSelected="#00ff96" foregroundColorSelected="#000000" scrollbarMode="showOnDemand" transparent="1" zPosition="3" />
-  <widget name="key_red" position="58,970" size="430,52" font="Bold;22" halign="center" valign="center" backgroundColor="#9f1313" foregroundColor="#ffffff" />
-  <widget name="key_green" position="504,970" size="430,52" font="Bold;22" halign="center" valign="center" backgroundColor="#1f771f" foregroundColor="#ffffff" />
-  <widget name="key_yellow" position="950,970" size="430,52" font="Bold;22" halign="center" valign="center" backgroundColor="#b58900" foregroundColor="#000000" />
-  <widget name="key_blue" position="1396,970" size="430,52" font="Bold;22" halign="center" valign="center" backgroundColor="#185a9d" foregroundColor="#ffffff" />
-</screen>
-"""
+    skin = ui.scanner()
 
     def __init__(self, session, transponders, auto_feeds=None, full_scan=False):
         Screen.__init__(self, session)
@@ -785,12 +735,11 @@ class AbertisScannerScreen(Screen):
                 self._prev_ref = ref.toString()
         except Exception:
             self._prev_ref = None
-        self["hdr_title"] = Label(_("22 Ti  •  ABERTIS / T2-MI  MULTI-SAT DISCOVERY SCAN"))
+        self["hdr_title"] = Label(_("Live channel scan"))
         self["session_badge"] = Label("SCANNING")
-        self["info_lbl"] = Label(_("Reads live SDT / NIT / PAT / PMT directly from satellite stream"))
         for _pod_index, _pod_label in enumerate(
-                ["TOTAL", "TV CHANNELS", "RADIO", "MUXES LOCKED",
-                 "NEW (ADDED)", "UPDATED"]):
+                ["Services", "Television", "Radio", "Feeds found",
+                 "New", "Updated"]):
             self["pod%d_lbl" % _pod_index] = Label(_pod_label)
             self["pod%d_val" % _pod_index] = Label("0")
         for _tab_index, _tab_label in enumerate(FILTER_LABELS):
@@ -804,7 +753,8 @@ class AbertisScannerScreen(Screen):
             self["pod%d_box" % _box_index] = Label("")
         self["prog_box"] = Label("")
         self["insp_box"] = Label("")
-        self["ch_border"] = Label("")
+        self["snr_fill"] = Label("")
+        self["agc_fill"] = Label("")
         self["prog_pct"] = Label("0%")
         self["scan_meta"] = Label("")
         self["sig_snr"] = Label("SNR: --")
@@ -816,9 +766,9 @@ class AbertisScannerScreen(Screen):
         self["det_tp"] = Label("")
         self["det_pids"] = Label("")
         self["det_diff"] = Label("")
-        self["det_hint"] = Label(_("OK / GREEN = Zap  •  BLUE = Rescan  •  MENU = Edit/Add TPs"))
-        self["ch_list"] = MenuList([])
-        self["key_red"] = Label(_("Back to Sats"))
+        self["det_hint"] = Label(_("OK  Watch     /     MENU  Transponders"))
+        self["ch_list"] = ui.table_list(self, "ch_list")
+        self["key_red"] = Label(_("Back"))
         self["key_green"] = Label(_("Zap Channel"))
         self["key_yellow"] = Label(_("Filter: ALL"))
         self["key_blue"] = Label(_("Rescan"))
@@ -884,8 +834,17 @@ class AbertisScannerScreen(Screen):
             if not passes_filter(self.filter_mode, meta):
                 continue
             self._view.append(index)
-            # Plain strings, not 1-tuples (see _list_move docstring).
-            visible.append(build_row_text(meta))
+            channel = meta.get("name", "")
+            if meta.get("kind") == "channel":
+                quality = meta.get("type", "").replace(" TV", "")
+                if quality != "RADIO" and any(k in channel.upper() for k in ("UHD", "4K")):
+                    quality = "UHD"
+                cells = (channel, quality, meta.get("codec") or "–",
+                         meta.get("mux", "").strip("[]") or "–", meta.get("access", ""),
+                         "LIVE" if meta["live"] else meta.get("status", ""))
+            else:
+                cells = (channel,)
+            visible.append(ui.row(self["ch_list"], build_row_text(meta), cells))
         try:
             self["ch_list"].setList(visible)
             if follow and visible:
@@ -950,10 +909,10 @@ class AbertisScannerScreen(Screen):
                 widget.setText("%s (%d)" % (label, counts[index]))
                 if gRGB is not None:
                     widget.instance.setBackgroundColor(
-                        gRGB(0x00FF96 if active else 0x131C29))
+                        gRGB(int((ui.CYAN if active else ui.STRIP)[1:], 16)))
                     try:
                         widget.instance.setForegroundColor(
-                            gRGB(0x000000 if active else 0x9AA2AA))
+                            gRGB(int((ui.NIGHT if active else ui.SOFT)[1:], 16)))
                     except Exception:
                         pass
             except Exception:
@@ -977,12 +936,11 @@ class AbertisScannerScreen(Screen):
                 self, "_playing_ref", None)
             name = meta.get("name", "")
             self["det_title"].setText(name + (" [PLAYING]" if live else ""))
-            self["det_prov"].setText("Provider: %s • Mux: %s" % (
-                meta.get("provider") or "-", meta.get("mux") or "-"))
-            self["det_tp"].setText(
-                meta.get("tp_text", "") or (payload or "")[:72])
+            self["det_prov"].setText(meta.get("provider") or meta.get("access", ""))
+            self["det_tp"].setText(meta.get("tp_text", "").split(" • ")[0])
+            self["det_pids"].setText("")
             if meta.get("sid") is not None:
-                parts = ["PNR: %d (0x%04X)" % (meta["sid"], meta["sid"])]
+                parts = ["SID %d" % meta["sid"]]
                 if meta.get("vpid"):
                     parts.append("VPID: %d" % meta["vpid"])
                 if meta.get("apid"):
@@ -994,9 +952,9 @@ class AbertisScannerScreen(Screen):
                     self["det_pids"].setText(
                         "SID 0x%X  TSID 0x%X  ONID 0x%X" % (
                             parsed["sid"], parsed["tsid"], parsed["onid"]))
-            self["det_diff"].setText("Status: %s • Ref: %s" % (
-                "LIVE" if live else meta.get("status", "KNOWN"),
-                payload or ""))
+            self["det_diff"].setText("   /   ".join(filter(None, (
+                "LIVE" if live else meta.get("status"), meta.get("codec"),
+                meta.get("access"), meta.get("mux")))) if payload else "")
         except Exception:
             pass
 
@@ -1113,7 +1071,7 @@ class AbertisScannerScreen(Screen):
             self.phase = "extract"
             self._start_extract(job["feeds"] or [], job)
             return
-        self._add_row("[TP] %s" % tp.name)
+        self._add_row(tp.name, meta={"kind": "transponder", "tp_text": tp.name})
         self.controller = scanctrl.ScanController(
             self.session, on_new=self._on_scanned_service)
         self.phase = "scan"
@@ -1336,6 +1294,24 @@ class AbertisScannerScreen(Screen):
             agc = "%d (raw)" % power
         self["sig_agc"].setText("AGC: " + agc)
         self["sig_lock"].setText(state)
+        try:
+            from enigma import eSize, gRGB
+            sx, sy = self.ui_scale
+            for field, reading in (("snr_fill", percent("tuner_signal_quality")),
+                                   ("agc_fill", agc)):
+                meter = self[field].instance
+                if meter is None:
+                    continue
+                if reading.endswith("%") and int(reading[:-1]):
+                    meter.resize(eSize(round(512 * sx * int(reading[:-1]) / 100),
+                                       round(9 * sy)))
+                    meter.show()
+                else:
+                    meter.hide()
+            self["sig_lock"].instance.setForegroundColor(
+                gRGB(int((ui.MINT if locked else ui.GOLD)[1:], 16)))
+        except (ImportError, AttributeError):
+            pass
 
     def _poll_inner(self):
         if self.phase == "advance":
@@ -1457,13 +1433,11 @@ class AbertisScannerScreen(Screen):
             self._set_progress(self._overall_percent())
             self._update_metrics()
             try:
-                counts = getattr(self, "_counts", [0] * 6)
                 elapsed = int(time.time() - self._start_time) \
                     if getattr(self, "_start_time", None) else 0
                 self["scan_meta"].setText(
-                    "Elapsed %d:%02d • lamedb: +%d new, %d updated • Bouquet: %d" % (
-                        elapsed // 60, elapsed % 60,
-                        counts[4], counts[5], counts[0]))
+                    "TP %d / %d     •     %d:%02d elapsed" % (
+                        min(self.job_index + 1, len(self.jobs)), len(self.jobs), elapsed // 60, elapsed % 60))
             except Exception:
                 pass
             if self.phase == "scan":
@@ -1478,7 +1452,7 @@ class AbertisScannerScreen(Screen):
                     if self.controller is not None:
                         found = len(self.controller.services)
                     self["scan_state"].setText(
-                        _("Scanning transponders... %d services found") % found)
+                        _("Scanning: %d services") % found)
             elif self.phase == "extract":
                 self["scan_state"].setText(
                     "Extracting PID %s (%d/%d)..." % (
@@ -1558,19 +1532,7 @@ def _dedupe_services(services):
 
 
 class AbertisTpManagerScreen(Screen):
-    # Full-HD skin reconstructed from the Titanium original (scanner_screen.so).
-    skin = """
-<screen name="AbertisTpManagerScreen" position="0,0" size="1920,1080" title="Abertis Transponders Manager" backgroundColor="#10141b">
-  <widget name="hdr_title" position="58,36" size="1200,44" font="Bold;28" foregroundColor="#ffffff" backgroundColor="#10141b" transparent="1" />
-  <eLabel position="0,92" size="1920,5" backgroundColor="#00ff96" zPosition="3" />
-  <widget name="info_lbl" position="60,114" size="1800,52" font="Regular;24" valign="center" foregroundColor="#32b9de" backgroundColor="#0a0d12" transparent="1" zPosition="3" />
-  <widget name="tp_list" position="56,210" size="1808,600" font="Regular;26" itemHeight="56" enableWrapAround="1" backgroundColor="#0a0d12" foregroundColor="#ffffff" backgroundColorSelected="#00ff96" foregroundColorSelected="#000000" scrollbarMode="showOnDemand" transparent="1" zPosition="3" />
-  <widget name="tip_lbl" position="60,834" size="1740,50" font="Regular;24" halign="center" valign="center" foregroundColor="#32b9de" backgroundColor="#0a0d12" transparent="1" zPosition="3" />
-  <widget name="key_red" position="58,910" size="430,52" font="Bold;22" halign="center" valign="center" backgroundColor="#9f1313" foregroundColor="#ffffff" />
-  <widget name="key_green" position="504,910" size="430,52" font="Bold;22" halign="center" valign="center" backgroundColor="#1f771f" foregroundColor="#ffffff" />
-  <widget name="key_yellow" position="950,910" size="430,52" font="Bold;22" halign="center" valign="center" backgroundColor="#b58900" foregroundColor="#000000" />
-  <widget name="key_blue" position="1396,910" size="430,52" font="Bold;22" halign="center" valign="center" backgroundColor="#185a9d" foregroundColor="#ffffff" />
-</screen>"""
+    skin = ui.manager()
 
     def __init__(self, session):
         Screen.__init__(self, session)
@@ -1582,12 +1544,10 @@ class AbertisTpManagerScreen(Screen):
         except Exception:
             self.version, self.transponders = load_transponders(
                 config.DEFAULT_TP_JSON)
-        self["hdr_title"] = Label(_("Abertis Transponders Manager"))
-        self["tp_list"] = MenuList([])
-        self["info_lbl"] = Label(_("ABERTIS TRANSPONDERS  (abertis_transponders.json)"))
-        self["tip_lbl"] = Label(
-            _("OK: Edit  ·  GREEN: Add  ·  RED: Delete  ·  "
-              "BLUE: Rescan  ·  YELLOW: Sync Enosat"))
+        self["hdr_title"] = Label(_("Transponders"))
+        self["tp_list"] = ui.table_list(self, "tp_list")
+        self["info_lbl"] = Label("")
+        self["tip_lbl"] = Label(_("OK  Edit transponder     /     MENU  Restore defaults"))
         self["key_red"] = Label(_("Delete"))
         self["key_green"] = Label(_("Add"))
         self["key_yellow"] = Label(_("Sync Enosat"))
@@ -1624,7 +1584,10 @@ class AbertisTpManagerScreen(Screen):
                 tp.freq_khz / 1000.0, tp.pol, tp.sr // 1000,
                 tp.orbital_str, tp.fec,
                 ",".join(str(p) for p in tp.pids) or "-")
-            rows.append("%s\n%s" % (tp.name, sub))
+            cells = (tp.orbital_str, "%.2f %s" % (tp.freq_khz / 1000, tp.pol),
+                     tp.name.split(" - ", 1)[-1], tp.sr // 1000, tp.fec, len(tp.pids))
+            rows.append(ui.row(self["tp_list"], "%s  %s" % (tp.name, sub), cells))
+        self["info_lbl"].setText(_("%d transponders") % len(rows))
         try:
             self["tp_list"].setList(rows)
         except Exception:
@@ -1748,16 +1711,7 @@ class AbertisTpManagerScreen(Screen):
 
 
 class AbertisTpEditorScreen(ConfigListScreen, Screen):
-    # Full-HD skin reconstructed from the Titanium original (scanner_screen.so).
-    skin = """
-<screen name="AbertisTpEditorScreen" position="0,0" size="1920,1080" title="Edit Abertis Transponder" backgroundColor="#10141b">
-  <widget name="hdr_title" position="58,36" size="1200,44" font="Bold;28" foregroundColor="#ffffff" backgroundColor="#10141b" transparent="1" />
-  <eLabel position="0,92" size="1920,5" backgroundColor="#00ff96" zPosition="3" />
-  <widget name="tip_lbl" position="60,114" size="1800,52" font="Regular;23" valign="center" foregroundColor="#32b9de" backgroundColor="#0a0d12" transparent="1" zPosition="3" />
-  <widget name="config" position="60,180" size="1800,700" itemHeight="56" enableWrapAround="1" scrollbarMode="showOnDemand" backgroundColor="#0a0d12" foregroundColor="#ffffff" backgroundColorSelected="#1a3e52" foregroundColorSelected="#ffffff" transparent="1" zPosition="3" />
-  <widget name="key_red" position="504,910" size="430,52" font="Bold;22" halign="center" valign="center" backgroundColor="#9f1313" foregroundColor="#ffffff" />
-  <widget name="key_green" position="950,910" size="430,52" font="Bold;22" halign="center" valign="center" backgroundColor="#1f771f" foregroundColor="#ffffff" />
-</screen>"""
+    skin = ui.editor()
 
     def __init__(self, session, tp, transponders, version, save_callback):
         self._is_new = tp is None
@@ -1820,8 +1774,8 @@ class AbertisTpEditorScreen(ConfigListScreen, Screen):
         ]
         ConfigListScreen.__init__(self, self.list)
         self["config"].list = self.list
-        self["hdr_title"] = Label(_("Edit Abertis Transponder"))
-        self["tip_lbl"] = Label(_("GREEN: Save   ·   RED: Cancel"))
+        self["hdr_title"] = Label(_("Transponder settings"))
+        self["tip_lbl"] = Label(_("Use the arrow keys to change values and the number keys to enter frequencies."))
         self["key_red"] = Label(_("Cancel"))
         self["key_green"] = Label(_("Save"))
         self["editorActions"] = ActionMap(

@@ -257,7 +257,7 @@ class TestScreens(unittest.TestCase):
         from unittest.mock import patch, Mock
         m = self.screen_mod
         with patch("enigma.getDesktop", create=True) as desktop:
-            for width, height in ((1280, 720), (1920, 1080)):
+            for width, height in ((1280, 720), (1920, 1080), (3840, 2160)):
                 size = desktop.return_value.size.return_value
                 size.width.return_value = width
                 size.height.return_value = height
@@ -274,7 +274,24 @@ class TestScreens(unittest.TestCase):
                         self.assertLessEqual(y+h, height, widget.attrib)
                     if cls is m.AbertisSatSelectScreen:
                         row = root.find("widget[@name='sat_list']")
-                        self.assertEqual(int(row.get("itemHeight")), height // 18)
+                        self.assertGreaterEqual(int(row.get("itemHeight")), height // 18)
+                        self.assertIsNotNone(root.find("widget[@name='orbit_name']"))
+                    for key in ("red", "green"):
+                        button = root.find("widget[@name='key_%s']" % key)
+                        y = int(button.get("position").split(",")[1])
+                        self.assertGreaterEqual(y, height * .85)
+
+    def test_satellite_preview_follows_focus_without_toggling(self):
+        screen = self.screen_mod.AbertisSatSelectScreen(FakeSession())
+        selection = set(screen.selection.checked)
+        screen["sat_list"].setCurrentIndex(0)
+        screen._preview()
+        self.assertEqual(screen["orbit_name"].text, "Hispasat")
+        self.assertIn("30.0W", screen["orbit_pos"].text)
+        screen["sat_list"].setCurrentIndex(1)
+        screen._preview()
+        self.assertNotEqual(screen["orbit_name"].text, "Hispasat")
+        self.assertEqual(screen.selection.checked, selection)
 
     def test_open_scanner_opens_select_screen(self):
         # Regression: open_scanner must use the relative import and must
