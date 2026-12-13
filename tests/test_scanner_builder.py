@@ -457,6 +457,18 @@ class TestExtractTp(unittest.TestCase):
         self.assertIn("#DESCRIPTION Radio 1 Albacete", text)
         self.assertIn("1:0:2:64:EA79:1:CE40000:0:0:0:", text)
 
+    def test_hdr_is_grouped_with_uhd(self):
+        from Abertis import bouquet
+        self.assertEqual(bouquet._entry_rank(
+            "Telemadrid HDR", 0x1F, vcodec="HEVC", height=1080), 0)
+        self.assertEqual(bouquet._entry_rank("Radio HDR", 2), 3)
+        path = str(Path(self.dir) / "hdr.tv")
+        bouquet.build_mixed_bouquet([], [
+            ("Telemadrid HDR", "1:0:1:1A5:1838:22D4:0:0:0:0:")], path, "Test")
+        text = Path(path).read_text()
+        self.assertIn("#SERVICE 1:64:A01", text)
+        self.assertIn("#DESCRIPTION Telemadrid HDR", text)
+
     def test_hd_hevc_is_not_necessarily_uhd(self):
         from Abertis import bouquet
         self.assertEqual(bouquet._entry_rank("La1HD HEVC Sat", 0x1F), 1)

@@ -103,6 +103,9 @@ def _entry_rank(name, service_type=None, ref=None, vcodec="", height=0):
         return 3
     if stype in DATA_TYPES or rtype in DATA_TYPES:
         return 4
+    # HDR is presented with UHD/4K even when the stream is 1080p.
+    if " HDR " in text:
+        return 0
     if height:
         return 0 if height >= 2160 else 1 if height >= 720 else 2
     if (" UHD " in text or " 4K " in text or " 8K " in text

@@ -31,8 +31,8 @@ Download the IPK from the
 copy it to `/tmp` or a USB stick, then install it as root and restart the GUI:
 
 ```sh
-sha256sum /tmp/enigma2-plugin-systemplugins-abertisscanner_1.5.10_all.ipk
-opkg install /tmp/enigma2-plugin-systemplugins-abertisscanner_1.5.10_all.ipk
+sha256sum /tmp/enigma2-plugin-systemplugins-abertisscanner_*_all.ipk
+opkg install /tmp/enigma2-plugin-systemplugins-abertisscanner_*_all.ipk
 ```
 
 Compare the digest with the one shown on the release page. Images that offer

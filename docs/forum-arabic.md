@@ -1,6 +1,6 @@
 [CENTER][SIZE=6][B]Abertis / T2Mi Scanner[/B][/SIZE]
 [SIZE=5]بلوجين عربي لبحث قنوات Abertis وT2-MI وMultistream على OpenATV[/SIZE]
-[SIZE=4]الإصدار 1.5.10 — بدون OSCam[/SIZE][/CENTER]
+[SIZE=4]الإصدار 1.5.11 — بدون OSCam[/SIZE][/CENTER]
 
 [B]السلام عليكم ورحمة الله وبركاته[/B]
 
@@ -106,11 +106,11 @@ https://github.com/prof-abdo/Abertis-T2Mi-Scanner/releases/latest
 [*]نفّذ الأمر مع تبديل اسم الملف حسب النسخة:
 [/LIST]
 
-[CODE]opkg install /tmp/enigma2-plugin-systemplugins-abertisscanner_1.5.10_all.ipk[/CODE]
+[CODE]opkg install /tmp/enigma2-plugin-systemplugins-abertisscanner_1.5.11_all.ipk[/CODE]
 
 إذا كان الملف على USB:
 
-[CODE]opkg install /media/usb/enigma2-plugin-systemplugins-abertisscanner_1.5.10_all.ipk[/CODE]
+[CODE]opkg install /media/usb/enigma2-plugin-systemplugins-abertisscanner_1.5.11_all.ipk[/CODE]
 
 [B]الطريقة 3 — من واجهة الصورة (حسب الصورة):[/B]
 
@@ -130,7 +130,7 @@ https://github.com/prof-abdo/Abertis-T2Mi-Scanner/releases/latest
 
 [B]التحقق من سلامة الملف (اختياري):[/B]
 
-[CODE]sha256sum /tmp/enigma2-plugin-systemplugins-abertisscanner_1.5.10_all.ipk[/CODE]
+[CODE]sha256sum /tmp/enigma2-plugin-systemplugins-abertisscanner_1.5.11_all.ipk[/CODE]
 
 قارن الناتج بالبصمة المعروضة في صفحة الإصدار.
 
@@ -302,6 +302,7 @@ https://github.com/prof-abdo/Abertis-T2Mi-Scanner/releases/latest
 
 [LIST]
 [*][B]1.5.9:[/B] واجهة عربية كاملة، تقرير بحث عربي مرتب، اختبار ترجمة آلي.
+[*][B]1.5.11:[/B] تصنيف قنوات HDR ضمن قسم UHD / 4K.
 [*][B]1.5.10:[/B] إضافة اسم المطور prof-abdo / KingCS وحقوق النشر © 2026 داخل البلوجين.
 [*][B]1.5.7:[/B] الحفاظ على ترتيب المستخدم.
 [*][B]1.5.6:[/B] باقة راديو منفصلة.
