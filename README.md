@@ -24,6 +24,21 @@ Keep the receiver online during first launch. The scanner checks for five
 system Astra files, installs missing components and preserves existing files.
 Playback uses its own configuration on port 9997.
 
+### Manual IPK
+
+Download the IPK from the
+[latest release](https://github.com/prof-abdo/Abertis-T2Mi-Scanner/releases/latest),
+copy it to `/tmp` or a USB stick, then install it as root and restart the GUI:
+
+```sh
+sha256sum /tmp/enigma2-plugin-systemplugins-abertisscanner_1.5.10_all.ipk
+opkg install /tmp/enigma2-plugin-systemplugins-abertisscanner_1.5.10_all.ipk
+```
+
+Compare the digest with the one shown on the release page. Images that offer
+a local-extension installer can also install the same file from
+**Setup → Software management → Advanced options**.
+
 ### No OSCam required
 
 Playback and BISS descrambling run inside the plugin's private Astra on
