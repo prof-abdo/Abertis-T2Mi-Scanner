@@ -115,6 +115,43 @@ def _sanitize(name):
     return " ".join(text.split()).strip()
 
 
+# Abertis outer muxes publish RNE relay names as R<n>_<CODE>_PRADO.
+PRADO_REGIONS = {
+    "ALBACE": "Albacete", "ALICAN": "Alicante", "ALMERI": "Almería",
+    "ANDALU": "Andalucía", "ARAGON": "Aragón", "ASTURI": "Asturias",
+    "AVILA": "Ávila", "BALEAR": "Baleares", "BILBAO": "Bilbao",
+    "BURGOS": "Burgos", "CADIZ": "Cádiz", "CANTAB": "Cantabria",
+    "CARTAG": "Cartagena", "CASTEL": "Castellón", "CATALU": "Cataluña",
+    "CEUTA": "Ceuta", "CLMANC": "Castilla-La Mancha", "CORDOB": "Córdoba",
+    "CREAL": "Ciudad Real", "CUENCA": "Cuenca", "CYLEON": "Castilla y León",
+    "EXTREM": "Extremadura", "GALICI": "Galicia", "GIJON": "Gijón",
+    "GIRONA": "Girona", "GRANAD": "Granada", "GUADAL": "Guadalajara",
+    "HUELVA": "Huelva", "HUESCA": "Huesca", "JAEN": "Jaén",
+    "LARIOJ": "La Rioja", "LEON": "León", "LLEIDA": "Lleida", "LUGO": "Lugo",
+    "MADRID": "Madrid", "MALAGA": "Málaga", "MELILL": "Melilla",
+    "MERIDA": "Mérida", "MURCIA": "Murcia", "NAVARR": "Navarra",
+    "ORENSE": "Ourense", "PALENC": "Palencia", "PONFER": "Ponferrada",
+    "PONTEV": "Pontevedra", "SALAMA": "Salamanca", "SANSEB": "San Sebastián",
+    "SANTIA": "Santander", "SEGOV": "Segovia", "SORIA": "Soria",
+    "TARRAG": "Tarragona", "TERUEL": "Teruel", "VALENC": "Valencia",
+    "VIGO": "Vigo", "VITORI": "Vitoria", "ZAMORA": "Zamora",
+}
+
+
+def pretty_radio_name(name):
+    """Turn R1_ALBACE_PRADO into Radio 1 Albacete; leave other names alone."""
+    match = re.fullmatch(r"R(\d)_(.+)_PRADO", (name or "").strip())
+    if not match:
+        return name
+    code = match[2].replace("_", "")
+    if code == "NACION":
+        return "Radio %s" % match[1]
+    region = PRADO_REGIONS.get(code)
+    if region is None:
+        region = " ".join(part.capitalize() for part in code.split())
+    return "Radio %s %s" % (match[1], region)
+
+
 def _service_name(service, feed=None):
     # Abertis inner feeds often carry PAT/PMT without an SDT; fall back to
     # the native scan name of the outer carrier (e.g. HS127.84) so the
@@ -199,7 +236,7 @@ def bouquet_entries(services, native, path, port=config.ASTRA_PORT):
     previous = _previous_sections(path)
     for service, feed in services:
         kind = 2 if service.service_type == 2 else 1
-        name = _service_name(service, feed)
+        name = pretty_radio_name(_service_name(service, feed))
         identity = (kind, service.sid, service.tsid, service.onid, 0, name.casefold())
         if identity in seen:
             continue
@@ -223,7 +260,7 @@ def bouquet_entries(services, native, path, port=config.ASTRA_PORT):
         if is_data_type(_ref_type(clean_ref)):
             continue
         identity = _identity_of_ref(clean_ref)
-        display = _sanitize(name)
+        display = pretty_radio_name(_sanitize(name))
         if len(identity) == 5 and identity[4] == 0:
             identity += (display.casefold(),)
         if identity in seen:
@@ -232,7 +269,8 @@ def bouquet_entries(services, native, path, port=config.ASTRA_PORT):
         rank = previous.get(clean_ref, _entry_rank(display, ref=clean_ref))
         if rank >= 4:
             continue
-        if "/abertis/pid" in clean_ref:
+        if "/abertis/pid" in clean_ref or rank == 3:
+            # One radio station can be mirrored on several outer muxes.
             channel = (rank, display.casefold())
             if channel in channels:
                 continue

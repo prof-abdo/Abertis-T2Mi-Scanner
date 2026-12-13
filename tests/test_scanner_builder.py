@@ -439,6 +439,24 @@ class TestExtractTp(unittest.TestCase):
         bouquet.build_mixed_bouquet([(measured, feed)], [], path, "Test", markers=False)
         self.assertNotIn("1:64:", Path(path).read_text())
 
+    def test_prado_radio_names_are_readable_and_deduplicated(self):
+        from Abertis import bouquet
+        self.assertEqual(bouquet.pretty_radio_name("R1_ALBACE_PRADO"), "Radio 1 Albacete")
+        self.assertEqual(bouquet.pretty_radio_name("R5_C_REAL_PRADO"), "Radio 5 Ciudad Real")
+        self.assertEqual(bouquet.pretty_radio_name("R4_CATALU_PRADO"), "Radio 4 Catalu\u00f1a")
+        self.assertEqual(bouquet.pretty_radio_name("R2_NACION_PRADO"), "Radio 2")
+        self.assertEqual(bouquet.pretty_radio_name("R9_XYZ_PRADO"), "Radio 9 Xyz")
+        self.assertEqual(bouquet.pretty_radio_name("Radio 4 RNE"), "Radio 4 RNE")
+        path = str(Path(self.dir) / "prado.tv")
+        native = [("R1_NACION_PRADO", "1:0:2:64:EA79:1:CE40000:0:0:0:"),
+                  ("R1_NACION_PRADO", "1:0:2:64:EA76:1:CE40000:0:0:0:"),
+                  ("R1_ALBACE_PRADO", "1:0:2:302:EA79:1:CE40000:0:0:0:")]
+        bouquet.build_mixed_bouquet([], native, path, "Test")
+        text = Path(path).read_text()
+        self.assertEqual(text.count("#SERVICE 1:0:2:"), 2)
+        self.assertIn("#DESCRIPTION Radio 1 Albacete", text)
+        self.assertIn("1:0:2:64:EA79:1:CE40000:0:0:0:", text)
+
     def test_hd_hevc_is_not_necessarily_uhd(self):
         from Abertis import bouquet
         self.assertEqual(bouquet._entry_rank("La1HD HEVC Sat", 0x1F), 1)
