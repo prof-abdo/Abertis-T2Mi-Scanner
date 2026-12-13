@@ -22,6 +22,15 @@ Keep the receiver online during first launch. The scanner checks for five
 system Astra files, installs missing components and preserves existing files.
 Playback uses its own configuration on port 9997.
 
+### No OSCam required
+
+Playback and BISS descrambling run inside the plugin's private Astra on
+port 9997. Keys are read directly from `SoftCam.Key`; OSCam is never
+installed, started or restarted. If OSCam is already present, the scanner
+adds the Abertis SIDs to its ignore list without restarting it. Clear
+channels play without any key, and encrypted ones only need the correct
+BISS key in `SoftCam.Key`.
+
 Press **MENU** on satellite selection for **About**, **Version**, **Language**
 and **Update**. Choose English, French, Arabic or German with **OK**.
 The language is saved for the scanner only. Under **Update**, select
