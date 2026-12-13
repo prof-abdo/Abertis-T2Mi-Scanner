@@ -1,0 +1,303 @@
+[CENTER][SIZE=6][B]Abertis / T2Mi Scanner[/B][/SIZE]
+[SIZE=5]Scan Abertis, T2-MI & Multistream channels on OpenATV — Arabic, French, English and German UI[/SIZE]
+[SIZE=4]Version 1.5.10 — no OSCam, no ready-made channel lists[/SIZE][/CENTER]
+
+[B]Hello everyone,[/B]
+
+I would like to share [B]Abertis / T2Mi Scanner[/B], a free Enigma2 plugin whose source is published on GitHub. It receives and scans Abertis services on Hispasat 30.0W, plus T2-MI and Multistream services on several satellites, and builds ready-to-use Favourites bouquets.
+
+The plugin does not rely on prepared channel lists. It tunes the transponders, decapsulates T2-MI/MIS, reads the live SDT/PMT tables, and validates that every service really carries audio or video before adding it. That is why it never adds fake channels.
+
+[B]Developer:[/B] prof-abdo / KingCS © 2026
+
+[COLOR=red][SIZE=5][B]No OSCam required — channels play without OSCam[/B][/SIZE][/COLOR]
+
+BISS descrambling is built into the plugin through its own private Astra instance on port 9997, and keys are read directly from SoftCam.Key. OSCam does not need to be installed, started or restarted. If OSCam is already present, the plugin adds automatic ignore rules for the Abertis services to avoid conflicts, without touching or restarting OSCam.
+
+[COLOR=red][SIZE=5][B]No ready-made or hand-edited channel lists[/B][/SIZE][/COLOR]
+
+The plugin performs the scan itself, reads channel names exactly as broadcast in the live SDT tables, validates PMT and real media, then builds the bouquet automatically. No prepared channel file, no StreamRelay bouquet and no manual editing are required.
+
+[HR][/HR]
+
+[SIZE=5][B]Key features[/B][/SIZE]
+
+[LIST]
+[*][B]Live discovery with validation:[/B] a service is added only when it has a live SDT name and real audio/video.
+[*][B]Live channel names:[/B] names are read from the broadcast SDT, with no prepared or hand-edited lists.
+[*][B]Fast scan:[/B] reuses exact carrier references to skip Enigma2's long SDT wait, and falls back to a native scan when nothing validates.
+[*][B]Deep scan:[/B] fresh tuning and longer captures for difficult transponders.
+[*][B]Real resolution:[/B] video dimensions are measured from the stream with ffprobe, for accurate UHD / HD / SD classification.
+[*][B]Quality markers:[/B] UHD / 4K, HD, SD and Radio sections, optional.
+[*][B]Separate radio bouquet:[/B] radio stations in their own alphabetical bouquet.
+[*][B]Keep order:[/B] your manual order survives rescans; new channels are appended.
+[*][B]Review before saving:[/B] Save, Retry failed PIDs or Discard.
+[*][B]Smart retry:[/B] only failed PIDs are re-read, successful channels are kept.
+[*][B]Backups:[/B] three complete pre-scan snapshots with one-click restore.
+[*][B]Integrated BISS:[/B] private Astra on port 9997, keys from SoftCam.Key, no OSCam restart.
+[*][B]MIS and T2-MI support:[/B] including Badr 26.0E MIS services.
+[*][B]Multilingual UI:[/B] Arabic, French, English and German (plugin language only).
+[*][B]Automatic updates:[/B] daily, with manual update and ON/OFF control.
+[/LIST]
+
+[HR][/HR]
+
+[SIZE=5][B]Screenshots[/B][/SIZE]
+
+[SIZE=4]Satellite selection[/SIZE]
+[IMG]https://raw.githubusercontent.com/prof-abdo/Abertis-T2Mi-Scanner/main/docs/screenshots/english/01-satellites.png[/IMG]
+
+[SIZE=4]Settings and developer credit[/SIZE]
+[IMG]https://raw.githubusercontent.com/prof-abdo/Abertis-T2Mi-Scanner/main/docs/screenshots/english/02-settings.png[/IMG]
+
+[SIZE=4]Scan and bouquet options[/SIZE]
+[IMG]https://raw.githubusercontent.com/prof-abdo/Abertis-T2Mi-Scanner/main/docs/screenshots/english/03-options.png[/IMG]
+
+[SIZE=4]Live scan[/SIZE]
+[IMG]https://raw.githubusercontent.com/prof-abdo/Abertis-T2Mi-Scanner/main/docs/screenshots/english/04-scan.png[/IMG]
+
+[SIZE=4]Scan report before saving[/SIZE]
+[IMG]https://raw.githubusercontent.com/prof-abdo/Abertis-T2Mi-Scanner/main/docs/screenshots/english/05-report.png[/IMG]
+
+[SIZE=4]Transponder manager[/SIZE]
+[IMG]https://raw.githubusercontent.com/prof-abdo/Abertis-T2Mi-Scanner/main/docs/screenshots/english/06-transponders.png[/IMG]
+
+[SIZE=4]Backups and restore[/SIZE]
+[IMG]https://raw.githubusercontent.com/prof-abdo/Abertis-T2Mi-Scanner/main/docs/screenshots/english/07-restore.png[/IMG]
+
+[HR][/HR]
+
+[SIZE=5][B]Requirements[/B][/SIZE]
+
+[LIST]
+[*]Enigma2 receiver running OpenATV or a compatible OE-A image.
+[*]Root access and an internet connection during installation.
+[*]ARM and MIPS receivers are supported when the matching astra-sm files are available for the image.
+[*]Tested on a [B]Dreambox Two[/B] with [B]OpenATV 8.1 beta[/B] (ARM64).
+[/LIST]
+
+[HR][/HR]
+
+[SIZE=5][B]Installation methods[/B][/SIZE]
+
+[B]Method 1 — Automatic installer (recommended):[/B]
+
+Open Telnet or SSH as root and run:
+
+[CODE]wget -qO- https://raw.githubusercontent.com/prof-abdo/Abertis-T2Mi-Scanner/main/installer.sh | /bin/sh[/CODE]
+
+The installer:
+[LIST]
+[*]Selects the latest stable GitHub release.
+[*]Verifies the IPK SHA-256 before installation.
+[*]Upgrades without deleting your bouquets or settings.
+[*]Skips installation when the same or a newer version is already installed.
+[/LIST]
+
+[B]Method 2 — Manual IPK (FTP or USB):[/B]
+
+[LIST=1]
+[*]Download the IPK from the releases page:
+https://github.com/prof-abdo/Abertis-T2Mi-Scanner/releases/latest
+[*]Copy it to /tmp over FTP, or place it on a USB stick.
+[*]Install it as root, replacing the filename with your version:
+[/LIST]
+
+[CODE]opkg install /tmp/enigma2-plugin-systemplugins-abertisscanner_1.5.10_all.ipk[/CODE]
+
+From a USB stick:
+
+[CODE]opkg install /media/usb/enigma2-plugin-systemplugins-abertisscanner_1.5.10_all.ipk[/CODE]
+
+[B]Method 3 — Image local installer (image dependent):[/B]
+
+[LIST=1]
+[*]Place the IPK on a USB stick.
+[*]Open Setup → Software management → Advanced options → Install local extension (or Install IPK).
+[*]Select the file and confirm.
+[/LIST]
+
+[B]Method 4 — Update from inside the plugin:[/B]
+
+[LIST=1]
+[*]Open the plugin, then MENU → Update.
+[*]Choose Update now, or make sure Auto updates is ON.
+[*]Restart the GUI after the update.
+[/LIST]
+
+[B]Optional checksum check:[/B]
+
+[CODE]sha256sum /tmp/enigma2-plugin-systemplugins-abertisscanner_1.5.10_all.ipk[/CODE]
+
+Compare the result with the digest published on the release page.
+
+[B]After installation:[/B]
+[LIST]
+[*]Restart the GUI from Menu → Standby/Restart → Restart GUI, or from Telnet:
+[/LIST]
+
+[CODE]init 4; sleep 2; init 3[/CODE]
+
+[LIST]
+[*]Open the plugin from the Extensions menu.
+[*]Enable automatic updates if you want them.
+[/LIST]
+
+[B]Notes:[/B]
+[LIST]
+[*]Do not uninstall the previous package manually before upgrading: its removal hook deletes generated bouquets.
+[*]Make sure there is enough free space in /tmp and internal storage.
+[*]If opkg reports an error, refresh the package lists first:
+[/LIST]
+
+[CODE]opkg update[/CODE]
+
+[LIST]
+[*]A GUI restart is required after an update to load the new version.
+[/LIST]
+
+[HR][/HR]
+
+[SIZE=5][B]How to use[/B][/SIZE]
+
+[LIST=1]
+[*]Open the plugin from the Extensions menu.
+[*]Select satellites with OK (ON appears).
+[*]Optionally test the signal with the Yellow button.
+[*]Press Green to scan.
+[*]Review the report: Save, Retry failed PIDs or Discard.
+[*]The bouquet appears in Favourites, named after the satellite, e.g. Abertis | 30.0W.
+[/LIST]
+
+[B]Satellite selection buttons:[/B]
+[LIST]
+[*]Red: Close
+[*]Green: Scan
+[*]Yellow: Test Signal
+[*]Blue: TP Manager
+[*]MENU: Settings
+[/LIST]
+
+[SIZE=5][B]Scan and bouquet options[/B][/SIZE]
+
+[LIST]
+[*][B]Deep scan:[/B] fresh tuning and longer captures.
+[*][B]Markers:[/B] split the bouquet into UHD / 4K, HD, SD and Radio.
+[*][B]TV A-Z:[/B] alphabetical order, disables markers.
+[*][B]Separate radio:[/B] radio stations in their own bouquet.
+[*][B]Keep order:[/B] preserve your manual order, append new channels.
+[/LIST]
+
+[HR][/HR]
+
+[SIZE=5][B]Real results on Hispasat 30.0W[/B][/SIZE]
+
+On a Dreambox Two with OpenATV 8.1:
+
+[LIST]
+[*]Transponders: 12/12
+[*]Successful PIDs: 37/56
+[*]Duration: about 9:42 for a fast full scan (down from 15:46 in older builds)
+[*]Services: 259
+[/LIST]
+
+[LIST]
+[*]UHD / 4K: 4
+[*]HD: 86
+[*]SD: 3
+[*]Radio: 166
+[/LIST]
+
+La 1 UHD was verified playing at 3840×2160 directly from the generated bouquet.
+
+[HR][/HR]
+
+[SIZE=5][B]Included satellites[/B][/SIZE]
+
+[LIST]
+[*]Hispasat 30.0W — Abertis
+[*]Badr 26.0E — MIS
+[*]Astra 4A 4.8E — Abertis
+[*]Astra 3B 23.5E — Abertis
+[*]Express AM8 14.0W — Abertis
+[*]Eutelsat 9B 9.0E — T2-MI
+[*]Eutelsat 16A 16.0E — T2-MI
+[*]Thor 0.8W — T2-MI
+[*]Atlantic Bird 3 5.0W — T2-MI
+[/LIST]
+
+Transponders can be synchronised from Enosat, or added and edited manually in the TP Manager.
+
+[HR][/HR]
+
+[SIZE=5][B]Important notes[/B][/SIZE]
+
+[LIST]
+[*]Scanning stops live playback temporarily because it needs the tuner.
+[*]A scan cannot start while a recording or another scan is running.
+[*]No keys are included. The plugin uses the BISS keys already present in your SoftCam.Key.
+[*]Encrypted services without a valid key are reported as failed PIDs and are not added as channels.
+[*]PIDs 801 and 8009 on Hispasat carry a private data stream only, with no SDT names and no audio/video, so they are not added.
+[*]OSCam is not required: the plugin plays channels through its own Astra and SoftCam keys.
+[*]A GUI restart is required after an update.
+[*]The plugin language is independent from the image language.
+[/LIST]
+
+[SIZE=5][B]FAQ[/B][/SIZE]
+
+[B]No signal?[/B]
+Run the signal test with Yellow and check your dish and transponder settings.
+
+[B]A channel does not play?[/B]
+Wait a few seconds after saving; the plugin restarts its playback service. Make sure the BISS key exists in SoftCam (not in OSCam).
+
+[B]Fewer channels than expected?[/B]
+Try Deep scan, or rescan a single transponder from the TP Manager.
+
+[B]Do I need OSCam?[/B]
+No. The plugin works and plays channels without OSCam, using its own Astra and SoftCam keys.
+
+[B]Do I need a prepared channel list or StreamRelay?[/B]
+No. The plugin scans by itself, reads names from the live SDT and builds the bouquet automatically.
+
+[B]Automatic updates not working?[/B]
+Check the internet connection and confirm that Auto updates is ON under MENU → Update.
+
+[HR][/HR]
+
+[SIZE=5][B]Changelog highlights[/B][/SIZE]
+
+[LIST]
+[*][B]1.5.10:[/B] developer credit prof-abdo / KingCS and Copyright © 2026 inside the plugin.
+[*][B]1.5.9:[/B] complete Arabic interface, right-aligned Arabic scan report, localization test.
+[*][B]1.5.7:[/B] keep the viewer's manual bouquet order.
+[*][B]1.5.6:[/B] separate radio bouquet.
+[*][B]1.5.5:[/B] readable regional radio names and duplicate removal.
+[*][B]1.5.4:[/B] faster scans, review before saving, backups and the Telemadrid fix.
+[*][B]1.5.0–1.4.x:[/B] real resolution, quality markers, MIS/T2-MI support, automatic updates.
+[/LIST]
+
+[HR][/HR]
+
+[SIZE=5][B]Links[/B][/SIZE]
+
+[LIST]
+[*]GitHub: https://github.com/prof-abdo/Abertis-T2Mi-Scanner
+[*]Latest release: https://github.com/prof-abdo/Abertis-T2Mi-Scanner/releases/latest
+[/LIST]
+
+[HR][/HR]
+
+[SIZE=5][B]Disclaimer[/B][/SIZE]
+
+This plugin is a scanning and reception tool for personal and educational use. It does not contain keys or any means to bypass conditional access systems. Users are responsible for respecting the laws and broadcasting rights in their country.
+
+[HR][/HR]
+
+[SIZE=5][B]Credits[/B][/SIZE]
+
+[B]Developed by:[/B] prof-abdo / KingCS © 2026
+
+Thanks to the OpenATV community, the Ciefp project for transponder data and Astra assets, and everyone who helped testing.
+
+[I]Enjoy, and keep the copyright notice.[/I]
