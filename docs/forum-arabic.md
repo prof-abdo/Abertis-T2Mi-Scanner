@@ -1,10 +1,12 @@
 [CENTER][SIZE=6][B]Abertis / T2Mi Scanner[/B][/SIZE]
 [SIZE=5]بلوجين عربي لبحث قنوات Abertis وT2-MI وMultistream على OpenATV[/SIZE]
-[SIZE=4]الإصدار 1.5.9 — بدون OSCam[/SIZE][/CENTER]
+[SIZE=4]الإصدار 1.5.10 — بدون OSCam[/SIZE][/CENTER]
 
 [B]السلام عليكم ورحمة الله وبركاته[/B]
 
-أقدم لكم بلوجين [B]Abertis / T2Mi Scanner[/B]، بلوجين مفتوح المصدر لاستقبال وبحث قنوات Abertis على هيسباسات 30.0W، وقنوات T2-MI وMultistream على عدة أقمار، مع إنشاء باقات جاهزة في المفضلة.
+أقدم لكم بلوجين [B]Abertis / T2Mi Scanner[/B]، بلوجين مجاني شفرته المصدرية متاحة على GitHub، لاستقبال وبحث قنوات Abertis على هيسباسات 30.0W، وقنوات T2-MI وMultistream على عدة أقمار، مع إنشاء باقات جاهزة في المفضلة.
+
+[B]المطوّر:[/B] prof-abdo / KingCS © 2026
 
 البلوجين لا يعتمد على قوائم جاهزة، بل يفتح الترددات، يفك تغليف T2-MI، يقرأ جداول SDT/PMT من البث الحقيقي، ويتحقق من وجود صوت أو صورة فعلية قبل إضافة أي قناة. لهذا لا يضيف قنوات وهمية. كما أنه لا يحتاج أي قائمة قنوات معدلة: أسماء القنوات تُقرأ من البث كما هي.
 
@@ -47,6 +49,9 @@
 
 [SIZE=4]الإعدادات[/SIZE]
 [IMG]https://raw.githubusercontent.com/prof-abdo/Abertis-T2Mi-Scanner/main/docs/screenshots/arabic/01-settings.png[/IMG]
+
+[SIZE=4]حول البرنامج — المطور[/SIZE]
+[IMG]https://raw.githubusercontent.com/prof-abdo/Abertis-T2Mi-Scanner/main/docs/screenshots/arabic/08-about.png[/IMG]
 
 [SIZE=4]خيارات البحث والباقات[/SIZE]
 [IMG]https://raw.githubusercontent.com/prof-abdo/Abertis-T2Mi-Scanner/main/docs/screenshots/arabic/02-options.png[/IMG]
@@ -237,6 +242,7 @@
 
 [LIST]
 [*][B]1.5.9:[/B] واجهة عربية كاملة، تقرير بحث عربي مرتب، اختبار ترجمة آلي.
+[*][B]1.5.10:[/B] إضافة اسم المطور prof-abdo / KingCS وحقوق النشر © 2026 داخل البلوجين.
 [*][B]1.5.7:[/B] الحفاظ على ترتيب المستخدم.
 [*][B]1.5.6:[/B] باقة راديو منفصلة.
 [*][B]1.5.5:[/B] أسماء راديو جهوية مقروءة وحذف النسخ المكررة.
@@ -262,6 +268,8 @@
 [HR][/HR]
 
 [SIZE=5][B]شكر[/B][/SIZE]
+
+[B]تطوير:[/B] prof-abdo / KingCS © 2026
 
 شكر لمجتمع OpenATV، ولمشروع Ciefp على بيانات الترددات وملفات Astra، ولكل من ساهم في الاختبار.
 

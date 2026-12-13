@@ -88,6 +88,8 @@ STRINGS = {
         "ابحث عن قنوات Abertis وT2-MI والبث متعدد التدفقات على OpenATV واحفظها في المفضلة.",
         "Abertis-, T2-MI- und Multistream-Sender auf OpenATV suchen und in den Favoriten speichern."),
     "Running version": ("Version en cours", "الإصدار قيد التشغيل", "Aktive Version"),
+    "Developed by": ("Développé par", "المطوّر", "Entwickelt von"),
+    "Developer": ("Développeur", "المطوّر", "Entwickler"),
     "Plugin language only": ("Langue du plugin uniquement", "لغة الإضافة فقط", "Nur die Plugin-Sprache"),
     "Update now": ("Mettre à jour maintenant", "تحديث الآن", "Jetzt aktualisieren"),
     "Install the latest stable release from GitHub.": (

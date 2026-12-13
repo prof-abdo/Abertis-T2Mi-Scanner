@@ -1,0 +1,11 @@
+Abertis / T2Mi Scanner
+
+Copyright (c) 2026 prof-abdo / KingCS.
+
+This copyright notice must be kept in copies and derivative distributions.
+The plugin code is published on GitHub for use with Enigma2 receivers.
+
+Third-party components keep their own licenses and notices:
+- Astra SM binaries and configuration helpers.
+- Ciefp transponder data and Astra assets.
+- OpenATV and Enigma2 components.

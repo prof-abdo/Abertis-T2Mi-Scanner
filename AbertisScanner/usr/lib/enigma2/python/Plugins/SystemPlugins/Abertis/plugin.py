@@ -2,6 +2,9 @@
 """
 Abertis Scanner / T2-MI Plugin Launcher (OpenATV port).
 Runtime picon hook and scanner/UI logic live in the sibling modules.
+
+Copyright (c) 2026 prof-abdo / KingCS. Keep this notice in copies and
+derivative distributions.
 """
 
 from __future__ import print_function
@@ -124,14 +127,14 @@ def Plugins(**kwargs):
         ),
         PluginDescriptor(
             name="Abertis / T2Mi Scanner",
-            description="Multi-satellite Abertis, T2-MI & Multistream scanner (integrated BISS via astra, no OSCam required)",
+            description="Multi-satellite Abertis, T2-MI & Multistream scanner by prof-abdo / KingCS (integrated BISS via astra, no OSCam required)",
             where=PluginDescriptor.WHERE_MENU,
             icon="plugin.png",
             fnc=menu_scanner,
         ),
         PluginDescriptor(
             name="Abertis / T2Mi Scanner",
-            description="Multi-satellite Abertis, T2-MI & Multistream scanner (integrated BISS via astra, no OSCam required)",
+            description="Multi-satellite Abertis, T2-MI & Multistream scanner by prof-abdo / KingCS (integrated BISS via astra, no OSCam required)",
             where=PluginDescriptor.WHERE_PLUGINMENU,
             icon="plugin.png",
             fnc=open_scanner,

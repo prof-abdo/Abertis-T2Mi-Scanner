@@ -72,6 +72,11 @@ usable AGC (including the small counts returned by Si2166D/Si2169D).
 Tested on Dreambox Two (ARM64) with OpenATV 8.1 beta. ARM and MIPS
 receivers require compatible binaries in the image's `astra-sm` feed.
 
+## Author
+
+Developed by **prof-abdo / KingCS**. © 2026. Keep the copyright notice in
+copies and derivative distributions.
+
 ## Development
 
 Run `python -m unittest discover -s tests` to test the scanner.

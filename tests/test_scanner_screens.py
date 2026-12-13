@@ -281,6 +281,14 @@ class TestScreens(unittest.TestCase):
                         y = int(button.get("position").split(",")[1])
                         self.assertGreaterEqual(y, height * .85)
 
+    def test_about_page_shows_the_developer_and_copyright(self):
+        m = self.screen_mod
+        menu = m.AbertisMenuScreen(FakeSession())
+        menu["items"].setCurrentIndex(0)
+        menu.preview()
+        self.assertIn("KingCS", menu["description"].text)
+        self.assertIn("2026", menu["description"].text)
+
     def test_menu_language_persists_and_refreshes_satellite_labels(self):
         from unittest.mock import patch
         from Abertis import language

@@ -360,9 +360,11 @@ class AbertisMenuScreen(Screen):
                      _("Keep your manual order; new channels go last."))[index])
         else:
             heading = _(self.sections[index])
-            text = ("Abertis / T2Mi Scanner\n\n" +
+            text = ("Abertis / T2Mi Scanner\n" +
+                    _("Developed by") + ": prof-abdo / KingCS\n© 2026\n\n" +
                     _("Scan Abertis, T2-MI and multistream services on OpenATV and save them in Favourites."),
-                    _("Running version") + "   " + __version__,
+                    _("Running version") + "   " + __version__ +
+                    "\n\n" + _("Developer") + ": prof-abdo / KingCS\n© 2026",
                     language.LANGUAGES[language.code] + "\n\n" + _("Plugin language only"),
                     _("Update now") + "\n\n" + _("Auto updates") + "   " +
                     _("ON" if updates.enabled() else "OFF"),
