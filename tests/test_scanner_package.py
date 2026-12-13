@@ -33,7 +33,7 @@ class TestScannerPackage(unittest.TestCase):
         text = (PKG / "DEBIAN" / "control").read_text(encoding="utf-8")
         self.assertIn("Package: enigma2-plugin-systemplugins-abertisscanner", text)
         self.assertIn("Depends: enigma2, python3-core", text.splitlines())
-        self.assertIn("Version: 1.5.6", text)
+        self.assertIn("Version: 1.5.7", text)
 
     def test_prerm_restores_only_on_removal(self):
         text = (PKG / "DEBIAN" / "prerm").read_text(encoding="utf-8")

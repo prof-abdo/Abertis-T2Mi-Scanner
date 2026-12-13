@@ -11,7 +11,7 @@ from . import bouquet, config, manifest
 
 def options():
     defaults = {"deep": False, "markers": True, "alphabetic": False,
-                "separate_radio": False}
+                "separate_radio": False, "keep_order": False}
     try:
         saved = json.loads((Path(config.BASE_DIR) / "scan.json").read_text())
         if isinstance(saved, dict):
@@ -26,6 +26,10 @@ def toggle(key):
     prefs[key] = not prefs[key]
     if key in ("markers", "alphabetic") and prefs[key]:
         prefs["alphabetic" if key == "markers" else "markers"] = False
+    if key == "alphabetic" and prefs[key]:
+        prefs["keep_order"] = False
+    if key == "keep_order" and prefs[key]:
+        prefs["alphabetic"] = False
     manifest.atomic_write(str(Path(config.BASE_DIR) / "scan.json"),
                           json.dumps(prefs).encode())
 

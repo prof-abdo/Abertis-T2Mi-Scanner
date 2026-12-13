@@ -45,13 +45,18 @@ def _previous_sections(path):
     return ranks
 
 
-def _write_bouquet(entries, path, title, manifest_path, markers=True, alphabetic=False):
+def _write_bouquet(entries, path, title, manifest_path, markers=True, alphabetic=False,
+                   order=None):
     lines = ["#NAME %s\n" % title]
     previous = None
-    def order(entry):
+
+    def sort_key(entry):
+        if order is not None:
+            ref = entry[2].splitlines()[0][9:]
+            return (entry[0], order.get(ref, len(order)), entry[1])
         return (entry[0] == 3, entry[1]) if alphabetic and not markers else entry[:2]
 
-    for rank, _, block in sorted(entries, key=order):
+    for rank, _, block in sorted(entries, key=sort_key):
         if markers and rank != previous:
             label = SECTIONS[rank]
             lines.append("#SERVICE 1:64:%X:0:0:0:0:0:0:0::%s\n#DESCRIPTION %s\n"
@@ -218,9 +223,9 @@ def retained_entries(entries, scanned, conf):
 
 def build_mixed_bouquet(services, native, path, title,
                         port=config.ASTRA_PORT, manifest_path=None, markers=True,
-                        alphabetic=False):
+                        alphabetic=False, order=None):
     entries = bouquet_entries(services, native, path, port)
-    _write_bouquet(entries, path, title, manifest_path, markers, alphabetic)
+    _write_bouquet(entries, path, title, manifest_path, markers, alphabetic, order)
 
 
 def bouquet_entries(services, native, path, port=config.ASTRA_PORT):

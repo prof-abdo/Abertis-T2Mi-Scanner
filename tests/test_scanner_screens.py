@@ -694,6 +694,51 @@ class TestScreens(unittest.TestCase):
             m.storage.restore(copy)
             self.assertIn("Old Radio", radio.read_text())
 
+    def test_keep_order_preserves_manual_positions_and_appends_new(self):
+        from unittest.mock import patch
+        m = self.screen_mod
+        tp = m.tpdata.load_transponders(self.config.TP_JSON)[1][0]
+        with tempfile.TemporaryDirectory() as folder, patch.multiple(
+                m.config, BASE_DIR=folder, BOUQUET_DIR=folder, MANIFEST=folder+"/manifest.json",
+                BOUQUETS_TV=folder+"/bouquets.tv", ASTRA_CONF=folder+"/astra.conf"):
+            tv = Path(folder)/m.config.bouquet_filename(tp.orb)
+            tv.write_text("#NAME X\n#SERVICE 1:64:A03:0:0:0:0:0:0:0::SD\n#DESCRIPTION SD\n"
+                          "#SERVICE 1:0:1:3:3:3:0:0:0:0:\n#DESCRIPTION C\n"
+                          "#SERVICE 1:0:1:1:1:1:0:0:0:0:\n#DESCRIPTION A\n"
+                          "#SERVICE 1:0:1:2:2:2:0:0:0:0:\n#DESCRIPTION B\n")
+            prefs = {"deep": False, "markers": True, "alphabetic": False,
+                     "separate_radio": False, "keep_order": True}
+            with patch.object(m.storage, "options", return_value=prefs):
+                s = m.AbertisScannerScreen(FakeSession(), [tp], full_scan=True)
+                s._finish_job(s.jobs[0], m.builder.ExtractResult(native=[
+                    ("A", "1:0:1:1:1:1:0:0:0:0:"),
+                    ("B", "1:0:1:2:2:2:0:0:0:0:"),
+                    ("C", "1:0:1:3:3:3:0:0:0:0:"),
+                    ("D", "1:0:1:4:4:4:0:0:0:0:")]))
+                s._finish()
+                with patch.object(m.astracore, "running", return_value=True), \
+                        patch.object(m.astracore, "clear_scan_lock"), \
+                        patch.object(m.e2, "reload_services"):
+                    s._review_choice("save")
+            names = [line[13:].strip() for line in tv.read_text().splitlines()
+                     if line.startswith("#DESCRIPTION ") and line[13:].strip() != "SD"]
+            self.assertEqual(names, ["C", "A", "B", "D"])
+
+    def test_keep_order_and_alphabetic_are_exclusive(self):
+        from unittest.mock import patch
+        m = self.screen_mod
+        with tempfile.TemporaryDirectory() as folder, patch.object(m.config, "BASE_DIR", folder):
+            m.storage.toggle("alphabetic")
+            self.assertTrue(m.storage.options()["alphabetic"])
+            m.storage.toggle("keep_order")
+            prefs = m.storage.options()
+            self.assertTrue(prefs["keep_order"])
+            self.assertFalse(prefs["alphabetic"])
+            m.storage.toggle("alphabetic")
+            prefs = m.storage.options()
+            self.assertTrue(prefs["alphabetic"])
+            self.assertFalse(prefs["keep_order"])
+
     def test_feed_burst_updates_list_once(self):
         from Abertis import parser, tpdata
         from unittest.mock import patch

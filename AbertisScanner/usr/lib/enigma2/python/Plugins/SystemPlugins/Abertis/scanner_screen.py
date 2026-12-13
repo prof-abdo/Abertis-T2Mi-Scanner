@@ -265,7 +265,7 @@ class AbertisMenuScreen(Screen):
     skin = ui.menu()
     sections = ("About", "Version", "Language", "Update", "Scan & bouquets", "Restore")
     settings = (("deep", "Deep scan"), ("markers", "Markers"), ("alphabetic", "TV A-Z"),
-                ("separate_radio", "Separate radio"))
+                ("separate_radio", "Separate radio"), ("keep_order", "Keep order"))
 
     def __init__(self, session):
         Screen.__init__(self, session)
@@ -335,7 +335,8 @@ class AbertisMenuScreen(Screen):
             text = (_("Restore bouquets and playback?") if self.page == "Restore" else
                     (_("Longer capture and fresh tuning."), "UHD / 4K → HD → SD → Radio",
                      _("Alphabetical TV, then radio. Disables markers."),
-                     _("TV and radio in two bouquets."))[index])
+                     _("TV and radio in two bouquets."),
+                     _("Keep your manual order; new channels go last."))[index])
         else:
             heading = _(self.sections[index])
             text = ("Abertis / T2Mi Scanner\n\n" +
@@ -1629,10 +1630,14 @@ class AbertisScannerScreen(Screen):
     def _publish_bouquets(self):
         for path, (title, entries) in self.preview_entries.items():
             radio = path.endswith("_radio.tv")
+            order = None
+            if self.prefs.get("keep_order"):
+                order = {ref: index for index, (_name, ref) in enumerate(
+                    _read_bouquet_entries(path))}
             bouquet_mod._write_bouquet(
                 entries, path, title, config.MANIFEST,
                 self.prefs["markers"] and not radio,
-                self.prefs["alphabetic"] or radio)
+                self.prefs["alphabetic"] or radio, order)
             bouquet_mod.register_bouquet(config.BOUQUETS_TV, os.path.basename(path),
                                          manifest_path=config.MANIFEST)
         for path in self.stale_bouquets:

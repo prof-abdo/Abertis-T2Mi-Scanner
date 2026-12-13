@@ -46,6 +46,8 @@ STRINGS = {
     "Markers": ("Séparateurs", "الفواصل", "Markierungen"),
     "Separate radio": ("Radio séparé", "راديو منفصل", "Radio getrennt"),
     "TV and radio in two bouquets.": ("TV et radio dans deux bouquets.", "التلفزيون والراديو في باقة منفصلة.", "TV und Radio in zwei Bouquets."),
+    "Keep order": ("Garder l'ordre", "الحفاظ على الترتيب", "Reihenfolge behalten"),
+    "Keep your manual order; new channels go last.": ("Conserve votre ordre manuel ; les nouvelles chaînes vont à la fin.", "يحافظ على ترتيبك اليدوي، والجديد يُضاف في الآخر.", "Behält Ihre manuelle Reihenfolge; neue Sender kommen ans Ende."),
     "TV A–Z": ("TV A–Z", "تلفزيون A–Z", "TV A–Z"),
     "Longer capture and fresh tuning.": ("Nouvelle syntonisation et capture prolongée.", "إعادة ضبط التردد والتقاط البث لمدة أطول.", "Neu abstimmen und länger erfassen."),
     "Alphabetical TV, then radio. Disables markers.": ("TV par ordre alphabétique, puis radio. Désactive les séparateurs.", "التلفزيون أبجدياً ثم الراديو. يعطّل الفواصل.", "TV alphabetisch, dann Radio. Deaktiviert Markierungen."),
