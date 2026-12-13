@@ -10,7 +10,8 @@ from . import bouquet, config, manifest
 
 
 def options():
-    defaults = {"deep": False, "markers": True, "alphabetic": False}
+    defaults = {"deep": False, "markers": True, "alphabetic": False,
+                "separate_radio": False}
     try:
         saved = json.loads((Path(config.BASE_DIR) / "scan.json").read_text())
         if isinstance(saved, dict):
@@ -36,7 +37,7 @@ def backups():
 
 def _managed(folder):
     return {p.name: p for p in Path(folder).glob("userbouquet.abertis_*.tv")
-            if re.fullmatch(r"userbouquet\.abertis_\d+(?:_\d)?[ew]\.tv", p.name)}
+            if re.fullmatch(r"userbouquet\.abertis_\d+(?:_\d)?[ew](?:_radio)?\.tv", p.name)}
 
 
 def snapshot():

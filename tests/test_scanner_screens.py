@@ -599,6 +599,101 @@ class TestScreens(unittest.TestCase):
             m.storage.restore(copies[-1])
             self.assertEqual(p.read_text(), "1")
 
+    def test_separate_radio_bouquet_is_written_and_registered(self):
+        from unittest.mock import patch
+        m = self.screen_mod
+        tp = m.tpdata.load_transponders(self.config.TP_JSON)[1][0]
+        with tempfile.TemporaryDirectory() as folder, patch.multiple(
+                m.config, BASE_DIR=folder, BOUQUET_DIR=folder, MANIFEST=folder+"/manifest.json",
+                BOUQUETS_TV=folder+"/bouquets.tv", ASTRA_CONF=folder+"/astra.conf"):
+            Path(m.config.BOUQUETS_TV).write_text("")
+            prefs = {"deep": False, "markers": True, "alphabetic": False, "separate_radio": True}
+            with patch.object(m.storage, "options", return_value=prefs):
+                s = m.AbertisScannerScreen(FakeSession(), [tp])
+                s._finish_job(s.jobs[0], m.builder.ExtractResult(native=[
+                    ("TV One", "1:0:1:1:2:3:0:0:0:0:"),
+                    ("Radio One", "1:0:2:5:6:7:0:0:0:0:")]))
+                s._finish()
+                with patch.object(m.astracore, "running", return_value=True), \
+                        patch.object(m.astracore, "clear_scan_lock"), \
+                        patch.object(m.e2, "reload_services"):
+                    s._review_choice("save")
+            tv = Path(folder)/m.config.bouquet_filename(tp.orb)
+            radio = Path(folder)/m.config.radio_bouquet_filename(tp.orb)
+            self.assertTrue(radio.exists())
+            self.assertIn("#DESCRIPTION TV One", tv.read_text())
+            self.assertNotIn("Radio One", tv.read_text())
+            self.assertIn("#DESCRIPTION Radio One", radio.read_text())
+            self.assertNotIn("#SERVICE 1:64:", radio.read_text())
+            self.assertIn(radio.name, Path(m.config.BOUQUETS_TV).read_text())
+            self.assertIn(tv.name, Path(m.config.BOUQUETS_TV).read_text())
+
+    def test_partial_scan_retains_each_bouquet_separately(self):
+        from unittest.mock import patch
+        m = self.screen_mod
+        tp = m.tpdata.load_transponders(self.config.TP_JSON)[1][0]
+        with tempfile.TemporaryDirectory() as folder, patch.multiple(
+                m.config, BASE_DIR=folder, BOUQUET_DIR=folder, MANIFEST=folder+"/manifest.json",
+                BOUQUETS_TV=folder+"/bouquets.tv", ASTRA_CONF=folder+"/astra.conf"):
+            tv = Path(folder)/m.config.bouquet_filename(tp.orb)
+            radio = Path(folder)/m.config.radio_bouquet_filename(tp.orb)
+            tv.write_text("#NAME T\n#SERVICE 1:64:A02:0:0:0:0:0:0:0::HD\n#DESCRIPTION HD\n"
+                          "#SERVICE 1:0:1:1:2:3:0:0:0:0:\n#DESCRIPTION Old TV\n")
+            radio.write_text("#NAME R\n#SERVICE 1:0:2:5:6:7:0:0:0:0:\n#DESCRIPTION Old Radio\n")
+            prefs = {"deep": False, "markers": True, "alphabetic": False, "separate_radio": True}
+            with patch.object(m.storage, "options", return_value=prefs):
+                s = m.AbertisScannerScreen(FakeSession(), [tp])
+                s._finish_job(s.jobs[0], m.builder.ExtractResult(native=[
+                    ("New TV", "1:0:1:9:8:7:0:0:0:0:")]))
+                s._finish()
+                with patch.object(m.astracore, "running", return_value=True), \
+                        patch.object(m.astracore, "clear_scan_lock"), \
+                        patch.object(m.e2, "reload_services"):
+                    s._review_choice("save")
+            self.assertIn("Old TV", tv.read_text())
+            self.assertNotIn("Old Radio", tv.read_text())
+            self.assertIn("Old Radio", radio.read_text())
+            self.assertNotIn("Old TV", radio.read_text())
+
+    def test_disabling_separate_radio_removes_old_radio_bouquet(self):
+        from unittest.mock import patch
+        m = self.screen_mod
+        tp = m.tpdata.load_transponders(self.config.TP_JSON)[1][0]
+        with tempfile.TemporaryDirectory() as folder, patch.multiple(
+                m.config, BASE_DIR=folder, BOUQUET_DIR=folder, MANIFEST=folder+"/manifest.json",
+                BOUQUETS_TV=folder+"/bouquets.tv", ASTRA_CONF=folder+"/astra.conf"):
+            radio = Path(folder)/m.config.radio_bouquet_filename(tp.orb)
+            radio.write_text("#NAME R\n#SERVICE 1:0:2:5:6:7:0:0:0:0:\n#DESCRIPTION Old Radio\n")
+            m.bouquet_mod.register_bouquet(m.config.BOUQUETS_TV, radio.name)
+            prefs = {"deep": False, "markers": True, "alphabetic": False, "separate_radio": False}
+            with patch.object(m.storage, "options", return_value=prefs):
+                s = m.AbertisScannerScreen(FakeSession(), [tp])
+                s._finish_job(s.jobs[0], m.builder.ExtractResult(native=[
+                    ("New Radio", "1:0:2:9:8:7:0:0:0:0:")]))
+                s._finish()
+                with patch.object(m.astracore, "running", return_value=True), \
+                        patch.object(m.astracore, "clear_scan_lock"), \
+                        patch.object(m.e2, "reload_services"):
+                    s._review_choice("save")
+            self.assertFalse(radio.exists())
+            self.assertNotIn(radio.name, Path(m.config.BOUQUETS_TV).read_text())
+            tv = Path(folder)/m.config.bouquet_filename(tp.orb)
+            self.assertIn("New Radio", tv.read_text())
+
+    def test_storage_snapshot_keeps_radio_bouquet(self):
+        from unittest.mock import patch
+        m = self.screen_mod
+        with tempfile.TemporaryDirectory() as folder, patch.multiple(
+                m.config, BASE_DIR=folder, BOUQUET_DIR=folder,
+                MANIFEST=folder+"/manifest.json", BOUQUETS_TV=folder+"/bouquets.tv",
+                ASTRA_CONF=folder+"/astra.conf"):
+            radio = Path(folder)/m.config.radio_bouquet_filename(-300)
+            radio.write_text("#NAME R\n#SERVICE 1:0:2:5:6:7:0:0:0:0:\n#DESCRIPTION Old Radio\n")
+            copy = m.storage.snapshot()
+            radio.unlink()
+            m.storage.restore(copy)
+            self.assertIn("Old Radio", radio.read_text())
+
     def test_feed_burst_updates_list_once(self):
         from Abertis import parser, tpdata
         from unittest.mock import patch

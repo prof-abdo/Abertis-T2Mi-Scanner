@@ -264,7 +264,8 @@ def _restore_snapshot(folder):
 class AbertisMenuScreen(Screen):
     skin = ui.menu()
     sections = ("About", "Version", "Language", "Update", "Scan & bouquets", "Restore")
-    settings = (("deep", "Deep scan"), ("markers", "Markers"), ("alphabetic", "TV A–Z"))
+    settings = (("deep", "Deep scan"), ("markers", "Markers"), ("alphabetic", "TV A-Z"),
+                ("separate_radio", "Separate radio"))
 
     def __init__(self, session):
         Screen.__init__(self, session)
@@ -333,7 +334,8 @@ class AbertisMenuScreen(Screen):
             heading = self.rows[index]
             text = (_("Restore bouquets and playback?") if self.page == "Restore" else
                     (_("Longer capture and fresh tuning."), "UHD / 4K → HD → SD → Radio",
-                     _("Alphabetical TV, then radio. Disables markers."))[index])
+                     _("Alphabetical TV, then radio. Disables markers."),
+                     _("TV and radio in two bouquets."))[index])
         else:
             heading = _(self.sections[index])
             text = ("Abertis / T2Mi Scanner\n\n" +
@@ -956,6 +958,7 @@ class AbertisScannerScreen(Screen):
         self.backup = None
         self.approved = False
         self.preview_entries = {}
+        self.stale_bouquets = []
         self.original_tps = len(self.jobs)
         self.ok_feeds = {}
         self.total_channels = 0
@@ -1548,6 +1551,8 @@ class AbertisScannerScreen(Screen):
     def _review(self):
         self.phase = "review"
         self.preview_entries.clear()
+        self.stale_bouquets = []
+        separate_radio = self.prefs.get("separate_radio", False)
         counts = [0] * 4
         added = 0
         for orb, slot in self.per_orb.items():
@@ -1555,15 +1560,33 @@ class AbertisScannerScreen(Screen):
                 continue
             path = os.path.join(config.BOUQUET_DIR,
                                 config.bouquet_filename(orb))
+            radio_path = os.path.join(
+                config.BOUQUET_DIR, config.radio_bouquet_filename(orb))
             native = list(slot["native"])
             successful = {feed.pid for _, feed in slot["services"]}
             if not self.full_scan or slot["scanned"] - successful:
                 native.extend(bouquet_mod.retained_entries(
                     _read_bouquet_entries(path), successful, config.ASTRA_CONF))
+                if separate_radio:
+                    native.extend(bouquet_mod.retained_entries(
+                        _read_bouquet_entries(radio_path), successful,
+                        config.ASTRA_CONF))
             entries = bouquet_mod.bouquet_entries(
                 builder._dedupe(slot["services"]), native, path)
-            if entries:
-                self.preview_entries[path] = (slot["title"], entries)
+            if separate_radio:
+                television = [entry for entry in entries if entry[0] < 3]
+                radio = [entry for entry in entries if entry[0] == 3]
+                if television:
+                    self.preview_entries[path] = (slot["title"], television)
+                if radio:
+                    self.preview_entries[radio_path] = (
+                        slot["title"] + " Radio", radio)
+                else:
+                    self._retire_radio(radio_path)
+            else:
+                if entries:
+                    self.preview_entries[path] = (slot["title"], entries)
+                self._retire_radio(radio_path)
             for rank, sort_name, block in entries:
                 counts[rank] += 1
                 lines = block.splitlines()
@@ -1599,12 +1622,29 @@ class AbertisScannerScreen(Screen):
         self.approved = choice == "save" and bool(self.preview_entries)
         self._finish(cancelled=not self.approved)
 
+    def _retire_radio(self, path):
+        if os.path.exists(path) and path not in self.stale_bouquets:
+            self.stale_bouquets.append(path)
+
     def _publish_bouquets(self):
         for path, (title, entries) in self.preview_entries.items():
-            bouquet_mod._write_bouquet(entries, path, title, config.MANIFEST,
-                                       self.prefs["markers"], self.prefs["alphabetic"])
+            radio = path.endswith("_radio.tv")
+            bouquet_mod._write_bouquet(
+                entries, path, title, config.MANIFEST,
+                self.prefs["markers"] and not radio,
+                self.prefs["alphabetic"] or radio)
             bouquet_mod.register_bouquet(config.BOUQUETS_TV, os.path.basename(path),
                                          manifest_path=config.MANIFEST)
+        for path in self.stale_bouquets:
+            backup = manifest.backup_once(path)
+            try:
+                manifest.record(config.MANIFEST, path, backup)
+                os.remove(path)
+            except OSError as exc:
+                _log("radio bouquet cleanup failed %s: %s" % (path, exc))
+            bouquet_mod.unregister_bouquet(
+                config.BOUQUETS_TV, os.path.basename(path),
+                manifest_path=config.MANIFEST)
 
     def _poll(self):
         try:

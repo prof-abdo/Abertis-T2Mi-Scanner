@@ -44,6 +44,8 @@ STRINGS = {
     "Scan & bouquets": ("Recherche et bouquets", "البحث والباقات", "Suche und Bouquets"),
     "Deep scan": ("Recherche approfondie", "بحث معمق", "Tiefensuche"),
     "Markers": ("Séparateurs", "الفواصل", "Markierungen"),
+    "Separate radio": ("Radio séparé", "راديو منفصل", "Radio getrennt"),
+    "TV and radio in two bouquets.": ("TV et radio dans deux bouquets.", "التلفزيون والراديو في باقة منفصلة.", "TV und Radio in zwei Bouquets."),
     "TV A–Z": ("TV A–Z", "تلفزيون A–Z", "TV A–Z"),
     "Longer capture and fresh tuning.": ("Nouvelle syntonisation et capture prolongée.", "إعادة ضبط التردد والتقاط البث لمدة أطول.", "Neu abstimmen und länger erfassen."),
     "Alphabetical TV, then radio. Disables markers.": ("TV par ordre alphabétique, puis radio. Désactive les séparateurs.", "التلفزيون أبجدياً ثم الراديو. يعطّل الفواصل.", "TV alphabetisch, dann Radio. Deaktiviert Markierungen."),

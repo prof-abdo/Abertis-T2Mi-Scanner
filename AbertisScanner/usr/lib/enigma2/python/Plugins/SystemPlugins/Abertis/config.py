@@ -56,6 +56,11 @@ def bouquet_filename(orb):
     return "userbouquet.abertis_%s.tv" % stem
 
 
+def radio_bouquet_filename(orb):
+    """Optional radio-only companion bouquet for the same satellite."""
+    return bouquet_filename(orb).replace(".tv", "_radio.tv")
+
+
 def orbital_str(orb):
     value = abs(int(orb))
     direction = "W" if orb < 0 else "E"
