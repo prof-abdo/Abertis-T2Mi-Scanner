@@ -1,7 +1,9 @@
 # Abertis / T2Mi Scanner
 
 Scan live Abertis and T2-MI services on OpenATV and create a bouquet for
-each satellite, sorted by UHD, HD, SD and radio.
+each satellite, sorted by UHD, HD, SD and radio. Channel names come from
+the live SDT tables and every entry is validated against real media, so no
+prebuilt or hand-edited channel list is required.
 
 ## Installation
 
