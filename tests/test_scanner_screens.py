@@ -739,6 +739,23 @@ class TestScreens(unittest.TestCase):
             self.assertTrue(prefs["alphabetic"])
             self.assertFalse(prefs["keep_order"])
 
+    def test_arabic_report_summary_keeps_labels_first(self):
+        m = self.screen_mod
+        old = m.language.code
+        m.language.code = "AR"
+        try:
+            text = m._report_summary([4, 86, 3, 166], 0, 2, 12, 596, 37, 56)
+        finally:
+            m.language.code = old
+        lines = [line.lstrip("\u200f") for line in text.splitlines()]
+        self.assertTrue(lines[0].startswith("\u0627\u0644\u062a\u0631\u062f\u062f\u0627\u062a: 12"))
+        self.assertIn("9:56", lines[0])
+        self.assertEqual(lines[1], "PID: 37 / 56")
+        self.assertIn("\u0627\u0644\u062e\u062f\u0645\u0627\u062a: 259", lines[4])
+        self.assertIn("\u062c\u062f\u064a\u062f: 0", lines[4])
+        self.assertNotIn("+0", text)
+        self.assertTrue(lines[5].endswith(": 2"))
+
     def test_feed_burst_updates_list_once(self):
         from Abertis import parser, tpdata
         from unittest.mock import patch

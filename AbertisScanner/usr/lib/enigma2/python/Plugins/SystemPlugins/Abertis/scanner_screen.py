@@ -50,6 +50,26 @@ def _log(message):
         pass
 
 
+def _report_summary(counts, added, failed, tps, elapsed, ok, total):
+    """Scan report body; Arabic keeps every line label-first and right-aligned."""
+    services = sum(counts)
+    if language.code == "AR":
+        return ("\u200fالترددات: %d      المدة: %d:%02d\n"
+                "\u200fPID: %d / %d\n"
+                "\u200fUHD / 4K: %d      HD: %d\n"
+                "\u200fSD: %d      راديو: %d\n"
+                "\u200fالخدمات: %d      جديد: %d\n"
+                "\u200fمعرّفات فاشلة: %d") % (
+            tps, elapsed // 60, elapsed % 60, ok, total,
+            counts[0], counts[1], counts[2], counts[3], services, added, failed)
+    return ("TP  %d      %d:%02d\nPID  %d / %d\n"
+            "UHD / 4K   %d      HD   %d\nSD   %d      Radio   %d\n"
+            "%s   %d      %s   +%d\n%s   %d") % (
+        tps, elapsed // 60, elapsed % 60, ok, total,
+        counts[0], counts[1], counts[2], counts[3],
+        _("Services"), services, _("New"), added, _("Failed PIDs"), failed)
+
+
 class SatSelection(object):
     """Pure selection state for the satellite select screen (testable)."""
 
@@ -102,9 +122,10 @@ def build_sat_rows(groups, selection, signal_summary=None):
         kinds = ",".join(sorted({tp.title_kind for tp in tps}))
         mark = "[x]" if orb in selection.checked else "[ ]"
         pid_count = sum(len(tp.pids) for tp in tps)
-        rows.append(("%s  %s  %s  ·  %d TPs / %d PIDs  ·  %s" % (
+        rows.append(("%s  %s  %s  ·  %s  ·  %s" % (
             mark, config.orbital_str(orb),
-            tpdata.sat_name(orb).ljust(14), len(tps), pid_count, kinds),
+            tpdata.sat_name(orb).ljust(14),
+            _("%d TPs / %d PIDs") % (len(tps), pid_count), kinds),
             "sat", orb))
     mark = "[x]" if selection.auto else "[ ]"
     rows.append(("%s %s" % (mark, _("Find data PIDs in lamedb")),
@@ -1314,9 +1335,10 @@ class AbertisScannerScreen(Screen):
         tps = [entry["tp"] for entry in self.jobs
                if entry["orb"] == orb and entry["tp"] is not None]
         if tps:
-            return "%s  (%d TPs / %d PIDs)" % (
-                config.orbital_str(orb), len(tps),
-                sum(len(tp.pids) for tp in tps))
+            return "%s  (%s)" % (
+                config.orbital_str(orb),
+                _("%d TPs / %d PIDs") % (
+                    len(tps), sum(len(tp.pids) for tp in tps)))
         return "%s  (%d PIDs)" % (
             config.orbital_str(orb), len(job.get("feeds") or []))
 
@@ -1397,13 +1419,13 @@ class AbertisScannerScreen(Screen):
         is_hd = rank <= 1
         meta = {
             "kind": "channel",
-            "type": ("RADIO" if is_radio else
-                     ("UHD TV" if rank == 0 else
-                      ("HD TV" if rank == 1 else "SD TV"))),
+            "type": _(("RADIO" if is_radio else
+                      ("UHD TV" if rank == 0 else
+                       ("HD TV" if rank == 1 else "SD TV")))),
             "status": "KNOWN",
             "hd": is_hd,
-            "access": "FREE",
-            "tp_text": (("TP: %s %d MHz %s" % (
+            "access": _("FREE"),
+            "tp_text": ((_("TP: %s %d MHz %s") % (
                 tp.orbital_str, tp.freq_khz // 1000, tp.pol))
                 if tp is not None else ""),
         }
@@ -1471,11 +1493,11 @@ class AbertisScannerScreen(Screen):
                 if part])
             tp = getattr(feed, "tp", None)
             if tp is not None:
-                tp_text = "TP: %s %d MHz %s • Outer PID %d (0x%X)" % (
+                tp_text = _("TP: %s %d MHz %s • Outer PID %d (0x%X)") % (
                     tp.orbital_str, tp.freq_khz // 1000, tp.pol,
                     feed.pid, feed.pid)
             else:
-                tp_text = "Outer PID %d (0x%X)" % (feed.pid, feed.pid)
+                tp_text = _("Outer PID %d (0x%X)") % (feed.pid, feed.pid)
             height = getattr(service, "height", 0)
             if height:
                 order = service.field_order
@@ -1487,13 +1509,13 @@ class AbertisScannerScreen(Screen):
                 continue
             meta = {
                 "kind": "channel",
-                "type": ("UHD TV", "HD TV", "SD TV", "RADIO")[rank],
+                "type": _(("UHD TV", "HD TV", "SD TV", "RADIO")[rank]),
                 "status": ("UPDATED" if ref in self._snapshot_refs else "NEW"),
                 "hd": rank <= 1,
                 "provider": getattr(service, "provider", ""),
                 "mux": "[%d]" % feed.pid,
                 "access": ("T2-MI" if getattr(feed, "t2mi", False) else
-                           ("BISS" if getattr(feed, "key", None) else "FREE")),
+                           ("BISS" if getattr(feed, "key", None) else _("FREE"))),
                 "codec": codec,
                 "tp_text": tp_text,
                 "sid": service.sid,
@@ -1537,8 +1559,8 @@ class AbertisScannerScreen(Screen):
             self.job_index + 1 >= len(self.jobs)
             or self.jobs[self.job_index + 1]["orb"] != orb)
         try:
-            self["scan_state"].setText("%s - %d channels" % (
-                "Scan Complete" if last_for_orb else "TP Complete",
+            self["scan_state"].setText(_("%s - %d channels") % (
+                _("Scan Complete") if last_for_orb else _("TP Complete"),
                 orb_channels))
         except Exception:
             pass
@@ -1596,12 +1618,9 @@ class AbertisScannerScreen(Screen):
                     added += 1
         elapsed = int(time.time() - self._start_time) if self._start_time else 0
         self.total_channels = sum(counts)
-        summary = ("TP  %d      %d:%02d\nPID  %d / %d\n" %
-                   (self.original_tps, elapsed // 60, elapsed % 60, len(self.ok_feeds),
-                    len(self.ok_feeds) + len(self.failed)))
-        summary += "UHD / 4K   %d      HD   %d\nSD   %d      Radio   %d\n" % tuple(counts)
-        summary += "%s   %d      %s   +%d\n%s   %d" % (
-            _("Services"), self.total_channels, _("New"), added, _("Failed PIDs"), len(self.failed))
+        summary = _report_summary(
+            counts, added, len(self.failed), self.original_tps, elapsed,
+            len(self.ok_feeds), len(self.ok_feeds) + len(self.failed))
         self._set_progress(100)
         self.timer.start(30000, False)
         self.session.openWithCallback(self._review_choice, ScanReport, summary,
@@ -1947,8 +1966,8 @@ class AbertisScannerScreen(Screen):
                 "CANCELLED" if cancelled else "COMPLETE")
             if not cancelled and self.total_channels:
                 self["last_srv"].setText(
-                    "Saved Abertis / T2-MI bouquet(s) in Favourites\n"
-                    "Log: /tmp/abertisscanner.log")
+                    _("Saved Abertis / T2-MI bouquet(s) in Favourites\n"
+                      "Log: /tmp/abertisscanner.log"))
         except Exception:
             pass
         text = _("Scan cancelled." if cancelled else "Scan finished.") + "\n"
