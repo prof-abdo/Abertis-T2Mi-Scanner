@@ -41,6 +41,22 @@ def tr(text):
 
 # English key: French, Arabic, German. Keep channel names and DVB codes intact.
 STRINGS = {
+    "Scan & bouquets": ("Recherche et bouquets", "البحث والباقات", "Suche und Bouquets"),
+    "Deep scan": ("Recherche approfondie", "بحث معمق", "Tiefensuche"),
+    "Markers": ("Séparateurs", "الفواصل", "Markierungen"),
+    "TV A–Z": ("TV A–Z", "تلفزيون A–Z", "TV A–Z"),
+    "Longer capture and fresh tuning.": ("Nouvelle syntonisation et capture prolongée.", "إعادة ضبط التردد والتقاط البث لمدة أطول.", "Neu abstimmen und länger erfassen."),
+    "Alphabetical TV, then radio. Disables markers.": ("TV par ordre alphabétique, puis radio. Désactive les séparateurs.", "التلفزيون أبجدياً ثم الراديو. يعطّل الفواصل.", "TV alphabetisch, dann Radio. Deaktiviert Markierungen."),
+    "Scan report": ("Rapport de recherche", "تقرير البحث", "Suchbericht"),
+    "Failed PIDs": ("PID en échec", "معرّفات فاشلة", "Fehlgeschlagene PIDs"),
+    "Retry failed PIDs": ("Réessayer les PID en échec", "إعادة محاولة المعرّفات الفاشلة", "Fehlgeschlagene PIDs erneut suchen"),
+    "Discard": ("Abandonner", "تجاهل", "Verwerfen"),
+    "Restore": ("Restaurer", "استرجاع", "Wiederherstellen"),
+    "Restore bouquets and playback?": ("Restaurer les bouquets et la lecture ?", "استرجاع الباقات ومسارات التشغيل؟", "Bouquets und Wiedergabe wiederherstellen?"),
+    "Restored": ("Restauration terminée", "تم الاسترجاع", "Wiederhergestellt"),
+    "Restore failed": ("Échec de la restauration", "فشل الاسترجاع", "Wiederherstellung fehlgeschlagen"),
+    "Backup failed": ("Échec de la sauvegarde", "فشل النسخ الاحتياطي", "Sicherung fehlgeschlagen"),
+    "No backups": ("Aucune sauvegarde", "لا توجد نسخ احتياطية", "Keine Sicherungen"),
     "Settings": ("Réglages", "الإعدادات", "Einstellungen"),
     "About": ("À propos", "حول البرنامج", "Über"),
     "Version": ("Version", "الإصدار", "Version"),

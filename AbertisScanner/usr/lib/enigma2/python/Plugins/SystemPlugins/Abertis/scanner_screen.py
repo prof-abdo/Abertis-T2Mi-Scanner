@@ -12,7 +12,7 @@ import os
 import threading
 import time
 
-from . import language
+from . import language, storage
 from .language import tr as _
 
 from Components.ActionMap import ActionMap
@@ -245,9 +245,26 @@ def _fit_skin(screen):
     screen.skin = ET.tostring(root, encoding="unicode")
 
 
+def _busy(session):
+    return (astracore.scan_active() or session.nav.getRecordings()
+            or (updates.current and updates.current.installing))
+
+
+def _restore_snapshot(folder):
+    astracore.stop(config.ASTRA_PID, config.ASTRA_CONF)
+    try:
+        storage.restore(folder)
+        e2.reload_services()
+    finally:
+        if os.path.exists(config.ASTRA_CONF):
+            astracore.start(config.ASTRA_BIN, config.ASTRA_CONF,
+                            config.ASTRA_PID, config.ASTRA_LOG)
+
+
 class AbertisMenuScreen(Screen):
     skin = ui.menu()
-    sections = ("About", "Version", "Language", "Update")
+    sections = ("About", "Version", "Language", "Update", "Scan & bouquets", "Restore")
+    settings = (("deep", "Deep scan"), ("markers", "Markers"), ("alphabetic", "TV A–Z"))
 
     def __init__(self, session):
         Screen.__init__(self, session)
@@ -282,6 +299,14 @@ class AbertisMenuScreen(Screen):
             index = list(language.LANGUAGES).index(language.code)
         elif page == "Update":
             rows = [_("Update now"), _("Auto updates") + "   " + _("ON" if updates.enabled() else "OFF")]
+        elif page == "Scan & bouquets":
+            prefs = storage.options()
+            rows = [_(text) + "   " + _("ON" if prefs[key] else "OFF")
+                    for key, text in self.settings]
+        elif page == "Restore":
+            self.copies = storage.backups()
+            rows = [time.strftime("%Y-%m-%d   %H:%M:%S", time.localtime(p.stat().st_mtime))
+                    for p in self.copies] or [_("No backups")]
         else:
             rows = [_(key) for key in self.sections]
         self["hdr_title"].setText(_(page))
@@ -289,13 +314,14 @@ class AbertisMenuScreen(Screen):
         self["key_red"].setText(_("Back"))
         self["key_green"].setText(_("Select"))
         self["status"].setText("")
+        self.rows = rows
         self["items"].setList(["   " + row for row in rows])
         self["items"].setCurrentIndex(index)
         self.preview()
 
     def preview(self):
         index = self["items"].getCurrentIndex()
-        if index < 0 or index >= (2 if self.page == "Update" else 4):
+        if index < 0 or index >= len(self.rows):
             return
         if self.page == "Language":
             heading = list(language.LANGUAGES.values())[index]
@@ -303,6 +329,11 @@ class AbertisMenuScreen(Screen):
         elif self.page == "Update":
             heading = _("Auto updates" if index else "Update now")
             text = _("Check daily when idle." if index else "Install the latest stable release from GitHub.")
+        elif self.page in ("Scan & bouquets", "Restore"):
+            heading = self.rows[index]
+            text = (_("Restore bouquets and playback?") if self.page == "Restore" else
+                    (_("Longer capture and fresh tuning."), "UHD / 4K → HD → SD → Radio",
+                     _("Alphabetical TV, then radio. Disables markers."))[index])
         else:
             heading = _(self.sections[index])
             text = ("Abertis / T2Mi Scanner\n\n" +
@@ -310,7 +341,9 @@ class AbertisMenuScreen(Screen):
                     _("Running version") + "   " + __version__,
                     language.LANGUAGES[language.code] + "\n\n" + _("Plugin language only"),
                     _("Update now") + "\n\n" + _("Auto updates") + "   " +
-                    _("ON" if updates.enabled() else "OFF"))[index]
+                    _("ON" if updates.enabled() else "OFF"),
+                    _("Deep scan") + "\n" + _("Markers") + "\nTV A–Z",
+                    _("Restore bouquets and playback?"))[index]
         self["heading"].setText(heading)
         self["description"].setText(text)
 
@@ -335,6 +368,16 @@ class AbertisMenuScreen(Screen):
             elif self.page == "Language":
                 language.save(list(language.LANGUAGES)[index])
                 self.back()
+            elif self.page == "Scan & bouquets":
+                storage.toggle(self.settings[index][0])
+                self.show_page(self.page, index)
+            elif self.page == "Restore":
+                if self.copies:
+                    folder = self.copies[index]
+                    self.session.openWithCallback(
+                        lambda yes: self.restore_copy(folder) if yes else None,
+                        MessageBox, _("Restore bouquets and playback?") + "\n" + self.rows[index],
+                        MessageBox.TYPE_YESNO, default=False)
             elif index == 1:
                 updates.toggle()
                 self.show_page("Update", 1)
@@ -347,6 +390,20 @@ class AbertisMenuScreen(Screen):
         except OSError:
             self["status"].setText(_("Cannot save settings."))
 
+    def restore_copy(self, folder):
+        if _busy(self.session):
+            self.update_result("busy")
+            return
+        astracore.touch_scan_lock()
+        try:
+            _restore_snapshot(folder)
+            self["status"].setText(_("Restored"))
+        except Exception as exc:
+            _log("restore failed: %s" % exc)
+            self["status"].setText(_("Restore failed"))
+        finally:
+            astracore.clear_scan_lock()
+
     def update_result(self, result):
         self.waiting = False
         self["status"].setText(_({
@@ -355,6 +412,40 @@ class AbertisMenuScreen(Screen):
             "busy": "Receiver busy. Try again later.",
             "error": "Update failed. Please try again.",
         }[result]))
+
+
+class ScanReport(Screen):
+    skin = ui.menu()
+
+    def __init__(self, session, summary, failures, can_save):
+        Screen.__init__(self, session)
+        _fit_skin(self)
+        self.choices = []
+        if can_save:
+            self.choices.append(("Save", "save"))
+        if failures:
+            self.choices.append(("Retry failed PIDs", "retry"))
+        self.choices.append(("Discard", "discard"))
+        self["items"] = MenuList(["   " + _(name) for name, _key in self.choices])
+        self["items"].enableAutoNavigation(False)
+        self.onLayoutFinish.append(self.focus_items)
+        for key, text in (("hdr_title", _("Scan report")), ("heading", _("Services")),
+                          ("session_badge", "Abertis / T2Mi Scanner"), ("description", summary),
+                          ("status", "PID: " + ", ".join(map(str, failures)) if failures else ""),
+                          ("key_red", _("Discard")), ("key_green", _("Save") if can_save else "")):
+            self[key] = Label(text)
+        self["actions"] = ActionMap(
+            ["OkCancelActions", "DirectionActions", "ColorActions"],
+            {"up": lambda: _list_move(self, "items", -1),
+             "down": lambda: _list_move(self, "items", 1),
+             "ok": lambda: self.close(self.choices[self["items"].getCurrentIndex()][1]),
+             "cancel": lambda: self.close("discard"), "red": lambda: self.close("discard"),
+             "green": lambda: self.close("save") if can_save else None,
+             "yellow": lambda: self.close("retry") if failures else None}, prio=-1)
+
+
+    def focus_items(self):
+        self.setFocus(self["items"])
 
 
 class AbertisSatSelectScreen(Screen):
@@ -770,7 +861,7 @@ def _read_bouquet_entries(path):
             entries.append(["", line[9:].strip()])
         elif line.startswith("#DESCRIPTION ") and entries:
             entries[-1][0] = line[13:].strip()
-    return [(name, ref) for name, ref in entries if ref]
+    return [(name, ref) for name, ref in entries if ref and not bouquet_mod.is_marker(ref)]
 
 
 def _snapshot_bouquet_refs():
@@ -787,9 +878,21 @@ def _snapshot_bouquet_refs():
     return refs
 
 
-def _is_hd_service(service):
-    name = (getattr(service, "name", "") or "").upper()
-    return "UHD" in name or "HD" in name
+def _snapshot_bouquet_names():
+    """Existing channel names, so a moved SID is not reported as new."""
+    names = set()
+    for path in glob.glob(os.path.join(
+            config.BOUQUET_DIR, "userbouquet.abertis_*.tv")):
+        try:
+            with open(path, "r", encoding="utf-8", errors="replace") as f:
+                for line in f:
+                    if line.startswith("#DESCRIPTION "):
+                        name = line[13:].strip()
+                        if name not in bouquet_mod.SECTIONS:
+                            names.add(name.casefold())
+        except Exception:
+            pass
+    return names
 
 
 FILTER_LABELS = ["ALL", "TV", "RADIO", "HD/UHD", "NEW", "UPDATED"]
@@ -848,6 +951,12 @@ class AbertisScannerScreen(Screen):
         self.rows_data = []
         self.pending = []
         self.per_orb = {}
+        self.prefs = storage.options()
+        self.failed = {}
+        self.backup = None
+        self.approved = False
+        self.preview_entries = {}
+        self.original_tps = len(self.jobs)
         self.ok_feeds = {}
         self.total_channels = 0
         self.done_tps = 0
@@ -900,6 +1009,7 @@ class AbertisScannerScreen(Screen):
         self["key_yellow"] = Label(_("Filter") + ": " + _("ALL"))
         self["key_blue"] = Label(_("Rescan"))
         self._snapshot_refs = _snapshot_bouquet_refs()
+        self._snapshot_names = _snapshot_bouquet_names()
         self._playing_ref = self._prev_ref
         self._feeds_total = 0
         self._counts = [0] * 6
@@ -935,7 +1045,7 @@ class AbertisScannerScreen(Screen):
         self.onLayoutFinish.append(self._start)
 
     # -- list helpers -------------------------------------------------------
-    def _add_row(self, text, payload=None, is_radio=False, meta=None):
+    def _add_row(self, text, payload=None, is_radio=False, meta=None, refresh=True):
         meta = dict(meta or {})
         meta.setdefault("name", text.strip())
         if "type" not in meta:
@@ -944,6 +1054,10 @@ class AbertisScannerScreen(Screen):
         meta.setdefault("kind", "channel")
         self.rows.append((text,))
         self.rows_data.append((payload, bool(is_radio), meta))
+        if refresh:
+            self._refresh_rows()
+
+    def _refresh_rows(self):
         self._render_rows(follow=True)
         self._update_metrics()
         self._update_tabs()
@@ -1139,6 +1253,10 @@ class AbertisScannerScreen(Screen):
 
     # -- flow ---------------------------------------------------------------
     def _start(self):
+        if _busy(self.session):
+            self.close()
+            self.session.open(MessageBox, _("Receiver busy. Try again later."), MessageBox.TYPE_INFO)
+            return
         try:
             self["ch_list"].enableAutoNavigation(False)
             self.setFocus(self["ch_list"])
@@ -1149,8 +1267,28 @@ class AbertisScannerScreen(Screen):
         if not self.jobs:
             self._finish(cancelled=False)
             return
+        try:
+            self.backup = storage.snapshot()
+        except OSError as exc:
+            _log("backup failed: %s" % exc)
+            self.close()
+            self.session.open(MessageBox, _("Backup failed"), MessageBox.TYPE_ERROR)
+            return
         self._prepare_playback()
         self._start_time = time.time()
+        if self._prev_ref:
+            # Give streamserver an event-loop turn to release the tuner.
+            self.phase = "prepare"
+            try:
+                self.session.nav.stopService()
+                if "/abertis/pid" in self._prev_ref:
+                    astracore.stop(config.ASTRA_PID, config.ASTRA_CONF)
+            except Exception as exc:
+                _log("tuner release failed: %s" % exc)
+                self._finish(cancelled=True)
+                return
+            self.timer.start(1000, True)
+            return
         self.timer.start(250, False)
         self._next_job()
 
@@ -1179,6 +1317,8 @@ class AbertisScannerScreen(Screen):
             config.orbital_str(orb), len(job.get("feeds") or []))
 
     def _next_job(self):
+        if e2.is_recording(self.session.nav):
+            self.cancel_event.set()
         if self.cancel_event.is_set() or self.job_index >= len(self.jobs):
             self._finish(cancelled=self.cancel_event.is_set())
             return
@@ -1199,10 +1339,34 @@ class AbertisScannerScreen(Screen):
             self._start_extract(job["feeds"] or [], job)
             return
         self._add_row(tp.name, meta={"kind": "transponder", "tp_text": tp.name})
+        # Single-TP rescans always rediscover the outer mux. Only skip
+        # Enigma2's long SDT wait when all carrier references are present.
+        if not self.prefs["deep"] and len(self.jobs) > 1 and tp.orb == -300 and tp.onid == "0000":
+            refs = builder.cached_carriers(tp, config.LAMEDB, _load_pnr(),
+                                           tpdata.load_fallback_feeds())
+            if refs:
+                _log("fast mux: %s live extraction via %d carriers" % (tp.name, len(refs)))
+                job["scanned"] = refs
+                job["fast"] = True
+                self.phase = "extract"
+                self._start_extract([], job)
+                return
+        self._start_native(job)
+
+    def _start_native(self, job):
+        tp = job["tp"]
         self.controller = scanctrl.ScanController(
             self.session, on_new=self._on_scanned_service)
         self.phase = "scan"
         result = self.controller.start_tp(tp)
+        # Streamserver releases the old tuner on the Enigma2 event loop.
+        # Sleeping inside start_tp prevents that callback from running.
+        if result and job.get("attempts", 0) < 4:
+            job["attempts"] = job.get("attempts", 0) + 1
+            self.controller = None
+            self.phase = "release"
+            self.timer.start(1000, True)
+            return
         if result:
             self._finish_job_errors(
                 job, ["scan start failed (%s)" % result])
@@ -1267,17 +1431,19 @@ class AbertisScannerScreen(Screen):
         self.phase = "extract"
         self._extract_done = 0
         self._extract_total = len(feeds or [])
+        limits = ({"deadline": 10.0, "max_bytes": 12_000_000}
+                  if self.prefs["deep"] or job.get("retry") else {})
         if job["tp"] is not None and job.get("scanned") is not None:
             operation = lambda: builder.extract_tp(
                 job["tp"], job["scanned"], pnr, fallback, cw,
                 settle=0.8, on_service=self._queue_service,
                 progress=self._extract_progress,
-                cancel_event=self.cancel_event)
+                cancel_event=self.cancel_event, **limits)
         else:
             operation = lambda: builder.extract_feeds(
                 feeds, settle=0.8, on_service=self._queue_service,
                 progress=self._extract_progress,
-                cancel_event=self.cancel_event, pnr=pnr)
+                cancel_event=self.cancel_event, pnr=pnr, **limits)
         self.worker = Worker(operation)
         self.worker.start()
 
@@ -1287,6 +1453,7 @@ class AbertisScannerScreen(Screen):
         self.pending.append((service, feed))
 
     def _drain_pending(self):
+        before = len(self.rows_data)
         while self.pending:
             service, feed = self.pending.pop(0)
             name = (service.name or "").strip()
@@ -1305,12 +1472,20 @@ class AbertisScannerScreen(Screen):
                     feed.pid, feed.pid)
             else:
                 tp_text = "Outer PID %d (0x%X)" % (feed.pid, feed.pid)
+            height = getattr(service, "height", 0)
+            if height:
+                order = service.field_order
+                suffix = "p" if order == "progressive" else "i" if order in ("tt", "bb", "tb", "bt") else ""
+                codec += " %dx%d%s" % (service.width, height, suffix)
+            rank = bouquet_mod._entry_rank(name, service.service_type, height=height,
+                                           vcodec=getattr(service, "vcodec", ""))
+            if rank >= 4:
+                continue
             meta = {
                 "kind": "channel",
-                "type": ("RADIO" if service.service_type == 2 else
-                         ("HD TV" if _is_hd_service(service) else "SD TV")),
+                "type": ("UHD TV", "HD TV", "SD TV", "RADIO")[rank],
                 "status": ("UPDATED" if ref in self._snapshot_refs else "NEW"),
-                "hd": _is_hd_service(service),
+                "hd": rank <= 1,
                 "provider": getattr(service, "provider", ""),
                 "mux": "[%d]" % feed.pid,
                 "access": ("T2-MI" if getattr(feed, "t2mi", False) else
@@ -1323,7 +1498,9 @@ class AbertisScannerScreen(Screen):
             }
             self._add_row(name, payload=ref,
                           is_radio=getattr(service, "service_type", 1) == 2,
-                          meta=meta)
+                          meta=meta, refresh=False)
+        if len(self.rows_data) != before:
+            self._refresh_rows()
             try:
                 if getattr(self, "_current_pid", None) is not None:
                     self["scan_tp"].setText(tp_text)
@@ -1344,7 +1521,10 @@ class AbertisScannerScreen(Screen):
                    for feed in getattr(extracted, "ok_feeds", [])}
         for feed in extracted.feeds:
             if feed.pid in extracted.feeds_ok:
+                self.failed.pop((orb, feed.pid), None)
                 self.ok_feeds[feed.pid] = working.get(feed.pid, feed)
+            elif feed.pid not in self.ok_feeds:
+                self.failed[orb, feed.pid] = feed
         self.total_channels += len(extracted.services) + len(extracted.native)
         self._feeds_total += len(extracted.feeds)
         self._extract_done = self._extract_total
@@ -1365,26 +1545,66 @@ class AbertisScannerScreen(Screen):
         if extracted.errors:
             _log("job %s errors: %s" % (job["title"], extracted.errors[:4]))
 
-    def _publish_bouquets(self):
+    def _review(self):
+        self.phase = "review"
+        self.preview_entries.clear()
+        counts = [0] * 4
+        added = 0
         for orb, slot in self.per_orb.items():
             if not slot["services"] and not slot["native"]:
                 continue
             path = os.path.join(config.BOUQUET_DIR,
                                 config.bouquet_filename(orb))
-            try:
-                deduped = _dedupe_services(slot["services"])
-                merged_native = list(slot["native"])
-                if not self.full_scan:
-                    merged_native.extend(bouquet_mod.retained_entries(
-                        _read_bouquet_entries(path), slot["scanned"], config.ASTRA_CONF))
-                bouquet_mod.build_mixed_bouquet(
-                    deduped, merged_native,
-                    path, slot["title"], manifest_path=config.MANIFEST)
-                bouquet_mod.register_bouquet(
-                    config.BOUQUETS_TV, os.path.basename(path),
-                    manifest_path=config.MANIFEST)
-            except Exception as exc:
-                _log("bouquet write failed %s: %s" % (path, exc))
+            native = list(slot["native"])
+            successful = {feed.pid for _, feed in slot["services"]}
+            if not self.full_scan or slot["scanned"] - successful:
+                native.extend(bouquet_mod.retained_entries(
+                    _read_bouquet_entries(path), successful, config.ASTRA_CONF))
+            entries = bouquet_mod.bouquet_entries(
+                builder._dedupe(slot["services"]), native, path)
+            if entries:
+                self.preview_entries[path] = (slot["title"], entries)
+            for rank, sort_name, block in entries:
+                counts[rank] += 1
+                lines = block.splitlines()
+                name = lines[1][13:].strip() if len(lines) > 1 else sort_name
+                if name.casefold() not in self._snapshot_names:
+                    added += 1
+        elapsed = int(time.time() - self._start_time) if self._start_time else 0
+        self.total_channels = sum(counts)
+        summary = ("TP  %d      %d:%02d\nPID  %d / %d\n" %
+                   (self.original_tps, elapsed // 60, elapsed % 60, len(self.ok_feeds),
+                    len(self.ok_feeds) + len(self.failed)))
+        summary += "UHD / 4K   %d      HD   %d\nSD   %d      Radio   %d\n" % tuple(counts)
+        summary += "%s   %d      %s   +%d\n%s   %d" % (
+            _("Services"), self.total_channels, _("New"), added, _("Failed PIDs"), len(self.failed))
+        self._set_progress(100)
+        self.timer.start(30000, False)
+        self.session.openWithCallback(self._review_choice, ScanReport, summary,
+                                      sorted(pid for _, pid in self.failed), bool(self.preview_entries))
+
+    def _review_choice(self, choice=None):
+        self.timer.stop()
+        if e2.is_recording(self.session.nav):
+            choice = "discard"
+        if choice == "retry" and self.failed:
+            self.jobs = [{"orb": orb, "tp": None, "title": self.per_orb[orb]["title"],
+                          "retry": True, "feeds": [feed for (sat, _), feed in self.failed.items()
+                                                   if sat == orb]}
+                         for orb in sorted({sat for sat, _ in self.failed})]
+            self.job_index = 0
+            self.timer.start(250, False)
+            self._next_job()
+            return
+        self.approved = choice == "save" and bool(self.preview_entries)
+        self._finish(cancelled=not self.approved)
+
+    def _publish_bouquets(self):
+        for path, (title, entries) in self.preview_entries.items():
+            bouquet_mod._write_bouquet(entries, path, title, config.MANIFEST,
+                                       self.prefs["markers"], self.prefs["alphabetic"])
+            bouquet_mod.register_bouquet(config.BOUQUETS_TV, os.path.basename(path),
+                                         manifest_path=config.MANIFEST)
 
     def _poll(self):
         try:
@@ -1457,6 +1677,21 @@ class AbertisScannerScreen(Screen):
             pass
 
     def _poll_inner(self):
+        if self.phase == "prepare":
+            self.timer.start(250, False)
+            self._next_job()
+            return
+        if self.phase == "review":
+            astracore.touch_scan_lock()
+            return
+        if (self.phase in ("scan", "extract", "release") and not self.cancel_event.is_set()
+                and e2.is_recording(self.session.nav)):
+            self._on_cancel()
+            return
+        if self.phase == "release":
+            self.timer.start(250, False)
+            self._start_native(self.jobs[self.job_index])
+            return
         if self.phase == "advance":
             self._advance()
             return
@@ -1499,8 +1734,10 @@ class AbertisScannerScreen(Screen):
                     self.session.nav.stopService()
             except Exception:
                 pass
-            if self.worker is None or self.worker.status == "running":
+            if self.worker is None or self.worker.status in ("idle", "running"):
                 return
+            # Include any final callbacks queued during the list refresh.
+            self._drain_pending()
             job = self.jobs[self.job_index]
             if self.worker.status == "error" or self.worker.result is None:
                 _log("extract worker error: %s" % (self.worker.error or ""))
@@ -1517,6 +1754,12 @@ class AbertisScannerScreen(Screen):
                         keys_mod.read_softcam_keys())
                     extracted.native = native
             self.worker = None
+            if (job.pop("fast", False) and not extracted.services
+                    and not self.cancel_event.is_set()):
+                _log("fast mux: empty, rescanning %s via Enigma2" % job["tp"].name)
+                job.pop("scanned", None)
+                self._start_native(job)
+                return
             self._finish_job(job, extracted)
             self._advance()
             return
@@ -1609,6 +1852,13 @@ class AbertisScannerScreen(Screen):
             self.timer.stop()
         except Exception:
             pass
+        if not cancelled and not self.approved and self.jobs:
+            try:
+                self._review()
+                return
+            except Exception as exc:
+                _log("review failed: %s" % exc)
+                cancelled = True
         self.phase = "done"
         ok_feeds = [self.ok_feeds[pid] for pid in sorted(self.ok_feeds)]
         if ok_feeds and not cancelled:
@@ -1624,8 +1874,17 @@ class AbertisScannerScreen(Screen):
             except Exception:
                 pass
             return
-        if not cancelled:
-            self._publish_bouquets()
+        try:
+            if not cancelled:
+                self._publish_bouquets()
+        except Exception as exc:
+            _log("bouquet write failed: %s" % exc)
+            cancelled = True
+        if cancelled and self.approved and self.backup:
+            try:
+                _restore_snapshot(self.backup)
+            except Exception as exc:
+                _log("rollback failed: %s" % exc)
         if os.path.exists(config.ASTRA_CONF) and not astracore.running(config.ASTRA_PID):
             astracore.start(config.ASTRA_BIN, config.ASTRA_CONF,
                             config.ASTRA_PID, config.ASTRA_LOG)
@@ -1633,7 +1892,7 @@ class AbertisScannerScreen(Screen):
             e2.reload_services()
         except Exception:
             pass
-        if self._prev_ref:
+        if self._prev_ref and not e2.is_recording(self.session.nav):
             self._playing_ref = self._prev_ref
             e2.zap(self._prev_ref)
         try:
@@ -1649,27 +1908,16 @@ class AbertisScannerScreen(Screen):
             pass
         text = _("Scan cancelled." if cancelled else "Scan finished.") + "\n"
         text += _("Transponders: %d/%d\nChannels found: %d") % (
-            self.done_tps, len(self.jobs), self.total_channels)
-        _log("scan finish cancelled=%s tps=%d channels=%d" % (
-            cancelled, self.done_tps, self.total_channels))
+            min(self.done_tps, self.original_tps), self.original_tps, self.total_channels)
+        elapsed = time.time() - self._start_time if self._start_time else 0
+        _log("scan finish cancelled=%s tps=%d channels=%d elapsed=%.1fs" % (
+            cancelled, self.done_tps, self.total_channels, elapsed))
         astracore.clear_scan_lock()
         try:
             self.session.open(MessageBox, text, MessageBox.TYPE_INFO)
         except Exception:
             pass
         self.close()
-
-
-def _dedupe_services(services):
-    seen = set()
-    out = []
-    for service, feed in services:
-        key = (service.sid, service.tsid, service.onid, service.service_type)
-        if key in seen:
-            continue
-        seen.add(key)
-        out.append((service, feed))
-    return out
 
 
 class AbertisTpManagerScreen(Screen):

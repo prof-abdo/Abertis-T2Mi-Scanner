@@ -10,6 +10,7 @@ services delivered directly by an OE-A T2-MI/MIS scan are passed through.
 """
 
 import os
+import re
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field, replace
@@ -150,6 +151,47 @@ def build_feeds_for_tp(tp, scanned, pnr, fallback, cw_by_sid):
     return feeds, native
 
 
+def cached_carriers(tp, lamedb, pnr, fallback):
+    try:
+        refs = feeds_mod.outer_data_refs(lamedb, tp)
+        feeds, native = build_feeds_for_tp(tp, refs, pnr, fallback, {})
+    except (OSError, ValueError, TypeError):
+        return []
+    if native or not set(tp.pids).issubset({feed.pid for feed in feeds}):
+        return []
+    return refs
+
+
+_REGIONS = frozenset((
+    "Extremadura", "La Rioja", "Murcia", "Valencia", "Navarra", "Asturias",
+    "Aragón", "Aragon", "Cantabria", "Baleares", "CLM", "Andalucía", "Andalucia",
+    "CyL", "Canarias", "País Vasco", "Pais Vasco", "Galicia", "Madrid",
+    "RGE Cat", "Catalunya", "Tenerife", "Las Palmas",
+))
+
+
+def _regional_service(service, feed, pnr):
+    """Qualify a live name only when carrier, PID, programme and name agree."""
+    if not pnr or feed.namespace >> 16 != 3300:
+        return service
+    name = service.name.strip()
+    # Regional relays can broadcast the national SID and name verbatim.
+    # Qualify only validated live TV, never create a service from the map.
+    region = {303: "Canarias", 8005: "Canarias", 420: "País Vasco",
+              8001: "Madrid", 8006: "Catalunya", 2521: "Baleares"}.get(feed.pid)
+    if region and service.service_type != 2 and not name.casefold().endswith(region.casefold()):
+        return replace(service, name=name + " " + region)
+    for item in pnr.mappings:
+        if (item.data_pid, item.biss_sid, item.inner_pnr) != (feed.pid, feed.sid, service.sid):
+            continue
+        label = re.sub(r"\s*(?:\[\d+\]|\(\d+\))$", "", item.name).strip()
+        label = " ".join(label.split())
+        region = label[len(name):].strip()
+        if region in _REGIONS and label.casefold().startswith(name.casefold() + " "):
+            return replace(service, name=name + " " + region)
+    return service
+
+
 def _has_native_inner(native):
     for _name, ref in native:
         parsed = parse_ref(ref)
@@ -162,10 +204,9 @@ def _dedupe(services):
     seen = set()
     out = []
     for service, feed in services:
-        # Identity is (sid, tsid, onid, type): the same inner service seen
-        # via two carriers (e.g. national feeds 2050 and 2270) must only
-        # enter the bouquet once, whatever the feed/name.
-        key = (service.sid, service.tsid, service.onid, service.service_type)
+        # National duplicates collapse, but regional names can share DVB IDs.
+        key = (service.sid, service.tsid, service.onid, service.service_type,
+               service.name.strip().casefold())
         if key in seen:
             continue
         seen.add(key)
@@ -181,6 +222,13 @@ def feed_url(feed, port=config.ASTRA_PORT):
 
 
 def _parse(parser, url, timeout, deadline, max_bytes):
+    if parser is parser_mod:
+        diagnostics = {}
+        services = parser.parse_url(url, timeout=timeout, deadline=deadline,
+                                    max_bytes=max_bytes, diagnostics=diagnostics)
+        if diagnostics.get("reason") != "ok":
+            _log("capture %s: %s" % (url.rsplit("/", 1)[-1], diagnostics))
+        return services
     try:
         return parser.parse_url(url, timeout=timeout, deadline=deadline,
                                 max_bytes=max_bytes)
@@ -208,36 +256,6 @@ def _feed_limits(feed, deadline, max_bytes):
     return deadline, max_bytes
 
 
-def _parse_feed_mode(feed, mode, astra, parser, conf, port, manifest,
-                     astra_bin, pidfile, log, timeout, deadline, max_bytes,
-                     settle):
-    """Run one astra mode (plain/BISS/T2-MI) and parse its HTTP output."""
-    working = feed if feed.t2mi else replace(feed, use_biss=mode)
-    feed_deadline, feed_bytes = _feed_limits(feed, deadline, max_bytes)
-    astra_mod.write_conf_text(conf, astra_mod.build_conf(
-        [working], port=port, biss=mode))
-    astra.stop(pidfile, conf)
-    time.sleep(settle)
-    if astra.start(astra_bin, conf, pidfile, log) != 0:
-        astra.stop(pidfile, conf)
-        return working, [], "astra did not start"
-    try:
-        wait = getattr(astra, "wait_ready", None)
-        if wait is not None and not wait(port, timeout=6.0):
-            return working, [], "astra HTTP port not ready"
-        if getattr(working, "t2mi", False):
-            time.sleep(T2MI_SETTLE)
-        try:
-            parsed = _parse(parser, feed_url(feed, port), timeout,
-                            feed_deadline, feed_bytes)
-            return working, parsed, None
-        except Exception as exc:
-            return working, [], exc
-    finally:
-        astra.stop(pidfile, conf)
-        time.sleep(min(settle, 1.0))
-
-
 def extract_feeds(feeds, lamedb=config.LAMEDB, manifest=config.MANIFEST,
                   conf=config.SCAN_CONF, port=config.ASTRA_PORT,
                   timeout=5.0, settle=1.0, astra_bin=config.ASTRA_BIN,
@@ -256,12 +274,15 @@ def extract_feeds(feeds, lamedb=config.LAMEDB, manifest=config.MANIFEST,
         except Exception:
             pass
     _log("extract: feeds=%s" % ",".join(str(f.pid) for f in feeds))
-    for feed in feeds:
-        try:
-            feeds_mod.ensure_feed_service(lamedb, feed, manifest)
-        except Exception as exc:
-            result.errors.append("%d: lamedb %s" % (feed.pid, exc))
-            _log("feed %d: lamedb error: %s" % (feed.pid, exc))
+    try:
+        feeds_mod.ensure_feed_services(lamedb, feeds, manifest)
+    except Exception as exc:
+        _log("batch lamedb error: %s; retrying separately" % exc)
+        for feed in feeds:
+            try:
+                feeds_mod.ensure_feed_service(lamedb, feed, manifest)
+            except Exception as error:
+                result.errors.append("%d: lamedb %s" % (feed.pid, error))
     try:
         e2.reload_services()
         time.sleep(0.5)
@@ -301,7 +322,7 @@ def extract_feeds(feeds, lamedb=config.LAMEDB, manifest=config.MANIFEST,
     def _timed_out(error):
         return error is not None and "timed out" in str(error).lower()
 
-    def _run_batch(batch, deadline_override, progress_cb=None):
+    def _run_batch(batch, deadline_override, progress_cb=None, retry=False):
         results = {}
         if not batch:
             return results
@@ -315,8 +336,11 @@ def extract_feeds(feeds, lamedb=config.LAMEDB, manifest=config.MANIFEST,
             # safe).  Each chunk keeps the proven per-feed
             # "#biss on input, then pipe" chain, one astra start for up
             # to 4 feeds.
-            for start in range(0, len(group), 4):
-                chunk = group[start:start + 4]
+            size = 2 if retry else 4
+            for start in range(0, len(group), size):
+                if cancel_event is not None and cancel_event.is_set():
+                    return results
+                chunk = group[start:start + size]
                 workings = [feed if feed.t2mi else replace(feed, use_biss=mode)
                             for feed, mode in chunk]
                 _log("extract: batch feeds=%s" % ",".join(
@@ -348,6 +372,8 @@ def extract_feeds(feeds, lamedb=config.LAMEDB, manifest=config.MANIFEST,
                     def parse_one(working):
                         feed_deadline, feed_bytes = _feed_limits(
                             working, deadline_override, max_bytes)
+                        if retry:
+                            feed_bytes = max(feed_bytes, 8_000_000)
                         try:
                             parsed = _parse(
                                 parser, feed_url(working, port), timeout,
@@ -420,25 +446,21 @@ def extract_feeds(feeds, lamedb=config.LAMEDB, manifest=config.MANIFEST,
                     feed.pid,
                     " (%s)" % error if error is not None else ""))
 
-    # Tuner-release grace for the first feed only when nothing succeeded:
-    # if other feeds parsed, the tuner/streamserver is healthy and retrying
-    # only slows the scan down.
-    if feeds and not chosen and feeds[0].pid not in chosen:
-        first = feeds[0]
-        first_mode = initial[0][1]
-        _log("feed %d: retrying with longer deadline" % first.pid)
-        time.sleep(2.0)
-        working, parsed, error = _parse_feed_mode(
-            first, first_mode, astra, parser, conf, port, manifest,
-            astra_bin, pidfile, log, timeout, deadline * 2, max_bytes,
-            settle)
-        good = _named(parsed)
-        if good:
-            chosen[first.pid] = (working, good)
-            _log("feed %d: retry detected %d named services" % (
-                first.pid, len(good)))
-        else:
-            errors[first.pid] = error
+    # At 24 Mbit/s 2 MB covers <0.7 s. A late SDT can be missed even
+    # when another PID on this mux succeeded. Retry only missing inputs.
+    retry = [(feed, mode) for feed, mode in initial if feed.pid not in chosen]
+    if retry and not (cancel_event and cancel_event.is_set()):
+        _log("extract: extended retry %s" % [f.pid for f, _ in retry])
+        if not chosen:
+            time.sleep(2.0)
+        for pid, (working, parsed, error) in _run_batch(
+                retry, deadline * 2, retry=True).items():
+            good = _named(parsed)
+            if good:
+                chosen[pid] = (working, good)
+                _log("feed %d: retry detected %d named services" % (pid, len(good)))
+            else:
+                errors[pid] = error
 
     for feed in feeds:
         entry = chosen.get(feed.pid)
@@ -453,6 +475,7 @@ def extract_feeds(feeds, lamedb=config.LAMEDB, manifest=config.MANIFEST,
         result.feeds_ok.append(feed.pid)
         result.ok_feeds.append(working)
         for service in good:
+            service = _regional_service(service, working, pnr)
             result.services.append((service, working))
             if on_service is not None:
                 try:

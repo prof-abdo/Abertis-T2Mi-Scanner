@@ -105,7 +105,7 @@ class Layout:
 def menu():
     s = Layout("AbertisMenuScreen", buttons=2)
     s.node("widget", 60, 220, 810, 480, name="items", font="Bold;36",
-           itemHeight="120", enableWrapAround="1", backgroundColor=PANEL,
+           itemHeight="80", enableWrapAround="1", backgroundColor=PANEL,
            foregroundColor=WHITE, backgroundColorSelected=CYAN,
            foregroundColorSelected=NIGHT, scrollbarMode="showNever")
     s.box(900, 220, 960, 480, PANEL)

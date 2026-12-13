@@ -15,8 +15,60 @@ DATA_TYPES = frozenset(range(0x0C, 0x11))
 RADIO_TYPES = frozenset((0x02, 0x07, 0x08, 0x09, 0x0A))
 TV_TYPES = frozenset((0x01,) + tuple(range(0x11, 0x21)))
 CONTENT_TYPES = TV_TYPES | RADIO_TYPES
-HD_TYPES = frozenset((0x11, 0x19))
-UHD_TYPES = frozenset((0x1F, 0x20))
+# 0x1F signals HEVC, not necessarily UHD. 0x20 explicitly signals UHD.
+HD_TYPES = frozenset((0x11, 0x19, 0x1F))
+UHD_TYPES = frozenset((0x20,))
+SECTIONS = ("UHD / 4K", "HD", "SD", "Radio")
+
+
+def is_marker(ref):
+    return (ref or "").startswith("1:64:")
+
+
+def _previous_sections(path):
+    # IPTV refs encode TV as type 1, losing the SDT HD flag on partial scans.
+    ranks = {}
+    rank = None
+    try:
+        with open(path, encoding="utf-8", errors="replace") as source:
+            for line in source:
+                if not line.startswith("#SERVICE "):
+                    continue
+                ref = line[9:].strip()
+                if is_marker(ref):
+                    label = ref.rsplit("::", 1)[-1]
+                    rank = SECTIONS.index(label) if label in SECTIONS else None
+                elif rank is not None and "/abertis/pid" in ref:
+                    ranks[ref] = rank
+    except FileNotFoundError:
+        pass
+    return ranks
+
+
+def _write_bouquet(entries, path, title, manifest_path, markers=True, alphabetic=False):
+    lines = ["#NAME %s\n" % title]
+    previous = None
+    def order(entry):
+        return (entry[0] == 3, entry[1]) if alphabetic and not markers else entry[:2]
+
+    for rank, _, block in sorted(entries, key=order):
+        if markers and rank != previous:
+            label = SECTIONS[rank]
+            lines.append("#SERVICE 1:64:%X:0:0:0:0:0:0:0::%s\n#DESCRIPTION %s\n"
+                         % (0xA01 + rank, label, label))
+            previous = rank
+        lines.append(block)
+    content = "".join(lines).encode("utf-8")
+    try:
+        with open(path, "rb") as f:
+            if f.read() == content:
+                return
+    except FileNotFoundError:
+        pass
+    backup = manifest.backup_once(path)
+    if manifest_path:
+        manifest.record(manifest_path, path, backup)
+    manifest.atomic_write(path, content)
 
 
 def is_data_type(service_type):
@@ -37,7 +89,7 @@ def _ref_type(ref):
     return None
 
 
-def _entry_rank(name, service_type=None, ref=None, vcodec=""):
+def _entry_rank(name, service_type=None, ref=None, vcodec="", height=0):
     """0=UHD/4K, 1=HD, 2=SD TV, 3=radio, 4=data (dropped)."""
     text = " %s " % (name or "").upper()
     rtype = _ref_type(ref)
@@ -46,11 +98,13 @@ def _entry_rank(name, service_type=None, ref=None, vcodec=""):
         return 3
     if stype in DATA_TYPES or rtype in DATA_TYPES:
         return 4
+    if height:
+        return 0 if height >= 2160 else 1 if height >= 720 else 2
     if (" UHD " in text or " 4K " in text or " 8K " in text
             or stype in UHD_TYPES or rtype in UHD_TYPES):
         return 0
     if (stype in HD_TYPES or rtype in HD_TYPES
-            or " HD " in text or text.rstrip().endswith("HD")
+            or "HD " in text
             or (vcodec or "").upper() == "HEVC"):
         return 1
     return 2
@@ -92,36 +146,8 @@ def service_line(service, feed, port=config.ASTRA_PORT):
 
 def build_bouquet(services, path, port=config.ASTRA_PORT, manifest_path=None,
                   title=None):
-    entries = []
-    seen = set()
-    for service, feed in services:
-        kind = 2 if service.service_type == 2 else 1
-        identity = (kind, service.sid, service.tsid, service.onid, 0)
-        if identity in seen:
-            continue
-        seen.add(identity)
-        name = _service_name(service, feed)
-        rank = _entry_rank(name, service.service_type,
-                           vcodec=getattr(service, "vcodec", ""))
-        if rank >= 4:
-            continue
-        entries.append((rank, name.casefold(), (
-            service_line(service, feed, port=port)
-            + "#DESCRIPTION %s\n" % name)))
-    entries.sort(key=lambda item: (item[0], item[1]))
-    lines = ["#NAME %s\n" % (title or "Abertis Auto")]
-    lines.extend(item[2] for item in entries)
-    content = "".join(lines).encode("utf-8")
-    try:
-        with open(path, "rb") as f:
-            if f.read() == content:
-                return
-    except Exception:
-        pass
-    backup = manifest.backup_once(path)
-    if manifest_path:
-        manifest.record(manifest_path, path, backup)
-    manifest.atomic_write(path, content)
+    build_mixed_bouquet(services, [], path, title or "Abertis Auto",
+                        port=port, manifest_path=manifest_path)
 
 
 def _identity_of_ref(ref):
@@ -144,6 +170,8 @@ def retained_entries(entries, scanned, conf):
         routes = set()
     kept = []
     for name, ref in entries:
+        if is_marker(ref):
+            continue
         match = re.search(r"/abertis/pid(\d+)(?:plp\d+)?(?=:|$)", ref)
         if match and (int(match[1]) in scanned or match[0] not in routes):
             continue
@@ -152,7 +180,13 @@ def retained_entries(entries, scanned, conf):
 
 
 def build_mixed_bouquet(services, native, path, title,
-                        port=config.ASTRA_PORT, manifest_path=None):
+                        port=config.ASTRA_PORT, manifest_path=None, markers=True,
+                        alphabetic=False):
+    entries = bouquet_entries(services, native, path, port)
+    _write_bouquet(entries, path, title, manifest_path, markers, alphabetic)
+
+
+def bouquet_entries(services, native, path, port=config.ASTRA_PORT):
     """One per-satellite bouquet: astra IPTV refs + native scanned refs.
 
     Entries are deduped by service identity and stream name within quality
@@ -162,14 +196,16 @@ def build_mixed_bouquet(services, native, path, title,
     entries = []
     seen = set()
     channels = set()
+    previous = _previous_sections(path)
     for service, feed in services:
         kind = 2 if service.service_type == 2 else 1
-        identity = (kind, service.sid, service.tsid, service.onid, 0)
+        name = _service_name(service, feed)
+        identity = (kind, service.sid, service.tsid, service.onid, 0, name.casefold())
         if identity in seen:
             continue
         seen.add(identity)
-        name = _service_name(service, feed)
         rank = _entry_rank(name, service.service_type,
+                           height=getattr(service, "height", 0),
                            vcodec=getattr(service, "vcodec", ""))
         if rank >= 4:
             continue
@@ -182,16 +218,18 @@ def build_mixed_bouquet(services, native, path, title,
             + "#DESCRIPTION %s\n" % name)))
     for name, ref in native:
         clean_ref = (ref or "").strip()
-        if not clean_ref:
+        if not clean_ref or is_marker(clean_ref):
             continue
         if is_data_type(_ref_type(clean_ref)):
             continue
         identity = _identity_of_ref(clean_ref)
+        display = _sanitize(name)
+        if len(identity) == 5 and identity[4] == 0:
+            identity += (display.casefold(),)
         if identity in seen:
             continue
         seen.add(identity)
-        display = _sanitize(name)
-        rank = _entry_rank(display, ref=clean_ref)
+        rank = previous.get(clean_ref, _entry_rank(display, ref=clean_ref))
         if rank >= 4:
             continue
         if "/abertis/pid" in clean_ref:
@@ -202,20 +240,7 @@ def build_mixed_bouquet(services, native, path, title,
         entries.append((rank, display.casefold(), (
             "#SERVICE %s\n" % clean_ref
             + "#DESCRIPTION %s\n" % display)))
-    entries.sort(key=lambda item: (item[0], item[1]))
-    lines = ["#NAME %s\n" % title]
-    lines.extend(item[2] for item in entries)
-    content = "".join(lines).encode("utf-8")
-    try:
-        with open(path, "rb") as f:
-            if f.read() == content:
-                return
-    except Exception:
-        pass
-    backup = manifest.backup_once(path)
-    if manifest_path:
-        manifest.record(manifest_path, path, backup)
-    manifest.atomic_write(path, content)
+    return entries
 
 
 def _bouquet_line(name):

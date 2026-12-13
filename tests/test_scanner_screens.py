@@ -289,7 +289,7 @@ class TestScreens(unittest.TestCase):
             screen = self.screen_mod.AbertisSatSelectScreen(session)
             screen._menu()
             menu = session.opened[-1][0](session)
-            self.assertEqual(len(menu["items"]._list), 4)
+            self.assertEqual(len(menu["items"]._list), 6)
             for index, (code, label) in enumerate(zip(("EN", "FR", "AR", "DE"),
                                                      ("Close", "Fermer", "إغلاق", "Schließen"))):
                 menu["items"].setCurrentIndex(2)
@@ -422,6 +422,197 @@ class TestScreens(unittest.TestCase):
         self.assertEqual(types["Aflam HD"], "HD TV")
         self.assertEqual(types["Tamazight"], "SD TV")
         self.assertEqual(screen._counts[3], 4)
+
+    def test_zap_uses_openatv_navigation_without_waiting_for_webif(self):
+        from unittest.mock import Mock, patch
+        nav = Mock()
+        with patch.dict(sys.modules, {"NavigationInstance": _module("NavigationInstance", instance=nav)}), \
+                patch("enigma.eServiceReference", new=str, create=True), \
+                patch("urllib.request.urlopen") as web:
+            ref = "1:0:1:8:2:1:1040000:0:0:0:"
+            self.assertTrue(self.screen_mod.e2.zap(ref))
+            web.assert_not_called()
+            nav.playService.assert_called_once_with(ref)
+
+    def test_empty_fast_mux_falls_back_to_native_scan_once(self):
+        from unittest.mock import Mock, patch
+        m = self.screen_mod
+        tp = next(t for t in m.tpdata.load_transponders(self.config.TP_JSON)[1]
+                  if t.freq_khz == 12548500)
+        screen = m.AbertisScannerScreen(FakeSession(), [tp, tp], full_scan=True)
+        hints = [("", "1:0:C:6A5:EA67:0:CE4B104:0:0:0:")]
+        with patch.object(m.builder, "cached_carriers", return_value=hints), \
+                patch.object(screen, "_start_extract") as extract, \
+                patch.object(m.scanctrl, "ScanController") as controller:
+            controller.return_value.start_tp.return_value = 0
+            screen._next_job()
+            extract.assert_called_once()
+            controller.return_value.start_tp.assert_not_called()
+            screen.worker = Mock(status="done", result=m.builder.ExtractResult())
+            screen._poll_inner()
+            controller.return_value.start_tp.assert_called_once_with(tp)
+            self.assertEqual(screen.job_index, 0)
+            self.assertEqual(screen.phase, "scan")
+            self.assertEqual(screen.total_channels, 0)
+
+    def test_busy_scan_never_stops_playback_or_clears_another_lock(self):
+        from unittest.mock import patch, Mock
+        m = self.screen_mod
+        tp = m.tpdata.load_transponders(self.config.TP_JSON)[1][0]
+        for locked, recordings in ((True, []), (False, [object()])):
+            screen = m.AbertisScannerScreen(FakeSession(), [tp])
+            screen.session.nav.getRecordings = Mock(return_value=recordings)
+            with patch.object(m.astracore, "scan_active", return_value=locked), \
+                    patch.object(screen, "_prepare_playback") as prepare, \
+                    patch.object(screen, "_next_job") as start, \
+                    patch.object(m.astracore, "clear_scan_lock") as clear:
+                screen._start()
+                prepare.assert_not_called()
+                start.assert_not_called()
+                clear.assert_not_called()
+
+    def test_recording_started_during_scan_stops_next_tune(self):
+        from unittest.mock import Mock, patch
+        m = self.screen_mod
+        tp = m.tpdata.load_transponders(self.config.TP_JSON)[1][0]
+        s = m.AbertisScannerScreen(FakeSession(), [tp])
+        s.session.nav.getRecordings = Mock(return_value=[object()])
+        with patch.object(s, "_finish") as finish, patch.object(s, "_start_native") as tune:
+            s._next_job()
+            tune.assert_not_called()
+            finish.assert_called_once_with(cancelled=True)
+        with patch.dict(sys.modules, {"NavigationInstance": _module("NavigationInstance", instance=s.session.nav)}):
+            self.assertTrue(m.e2.is_recording())
+
+    def test_report_counts_new_names_not_moved_refs(self):
+        from unittest.mock import patch
+        m = self.screen_mod
+        tp = m.tpdata.load_transponders(self.config.TP_JSON)[1][0]
+        with tempfile.TemporaryDirectory() as folder, patch.multiple(
+                m.config, BASE_DIR=folder, BOUQUET_DIR=folder, MANIFEST=folder+"/manifest.json",
+                BOUQUETS_TV=folder+"/bouquets.tv", ASTRA_CONF=folder+"/astra.conf"):
+            p = Path(folder)/m.config.bouquet_filename(tp.orb)
+            p.write_text("#SERVICE 1:0:2:1:2:3:0:0:0:0:http%3a//127.0.0.1%3a9997/abertis/pid8001:Radio 5 RNE\n"
+                         "#DESCRIPTION Radio 5 RNE\n")
+            s = m.AbertisScannerScreen(FakeSession(), [tp], full_scan=True)
+            s._finish_job(s.jobs[0], m.builder.ExtractResult(native=[
+                ("Radio 5 RNE", "1:0:2:5:2:3:0:0:0:0:"),
+                ("Telemadrid HD", "1:0:1:6:2:3:0:0:0:0:")]))
+            s._finish()
+            cls, args, _kw = s.session.opened[-1]
+            report = cls(s.session, *args)
+            self.assertIn("+1", report["description"].text)
+
+    def test_review_save_preserves_previous_failed_route(self):
+        from unittest.mock import patch
+        m = self.screen_mod
+        tp = m.tpdata.load_transponders(self.config.TP_JSON)[1][0]
+        with tempfile.TemporaryDirectory() as folder, patch.multiple(
+                m.config, BASE_DIR=folder, BOUQUET_DIR=folder, MANIFEST=folder+"/manifest.json",
+                BOUQUETS_TV=folder+"/bouquets.tv", ASTRA_CONF=folder+"/astra.conf"):
+            p = Path(folder)/m.config.bouquet_filename(tp.orb)
+            old = "#SERVICE 1:0:1:1:2:3:0:0:0:0:http%3a//127.0.0.1%3a9997/abertis/pid303:Old HD\n#DESCRIPTION Old HD\n"
+            p.write_text(old)
+            Path(m.config.ASTRA_CONF).write_text('"/abertis/pid303"')
+            s = m.AbertisScannerScreen(FakeSession(), [tp], full_scan=True)
+            s._finish_job(s.jobs[0], m.builder.ExtractResult(
+                native=[("New", "1:0:1:9:8:7:0:0:0:0:")]))
+            s._finish()
+            self.assertEqual(p.read_text(), old)
+            cls, args, _kw = s.session.opened[-1]
+            report = cls(s.session, *args)
+            self.assertTrue(all(getattr(cb, "__self__", None) is report
+                                for cb in report.onLayoutFinish))
+            self.assertIn("+1", report["description"].text)
+            with patch.object(m.astracore, "running", return_value=True), \
+                    patch.object(m.astracore, "clear_scan_lock"), patch.object(m.e2, "reload_services"):
+                s._review_choice("save")
+            self.assertIn(old, p.read_text())
+            self.assertIn("#DESCRIPTION New", p.read_text())
+
+    def test_playing_stream_is_released_before_first_tuning_tick(self):
+        from unittest.mock import Mock, patch
+        m = self.screen_mod
+        tp = m.tpdata.load_transponders(self.config.TP_JSON)[1][0]
+        s = m.AbertisScannerScreen(FakeSession(), [tp])
+        s._prev_ref = "1:0:1:1:2:3:0:0:0:0:http%3a//127.0.0.1%3a9997/abertis/pid8008plp0"
+        s.session.nav.getRecordings = Mock(return_value=[])
+        s.session.nav.stopService = Mock()
+        with patch.object(m.storage, "snapshot"), patch.object(s, "_prepare_playback"), \
+                patch.object(m.astracore, "scan_active", return_value=False), \
+                patch.object(m.astracore, "stop") as stop, patch.object(s, "_next_job") as tune:
+            s._start()
+            s.session.nav.stopService.assert_called_once()
+            stop.assert_called_once_with(m.config.ASTRA_PID, m.config.ASTRA_CONF)
+            tune.assert_not_called()
+            s._poll_inner()
+            tune.assert_called_once()
+
+    def test_native_busy_retries_same_tp_on_later_tick(self):
+        from unittest.mock import patch
+        m = self.screen_mod
+        tp = m.tpdata.load_transponders(self.config.TP_JSON)[1][0]
+        s = m.AbertisScannerScreen(FakeSession(), [tp])
+        with patch.object(m.scanctrl, "ScanController") as factory:
+            factory.return_value.start_tp.side_effect = [-1, 0]
+            s._next_job()
+            self.assertEqual(s.phase, "release")
+            s._poll_inner()
+            self.assertEqual(s.phase, "scan")
+            self.assertEqual(s.job_index, 0)
+            self.assertEqual(factory.return_value.start_tp.call_count, 2)
+
+    def test_review_before_save_and_retry_only_failed(self):
+        from unittest.mock import patch, Mock
+        m = self.screen_mod
+        tp = m.tpdata.load_transponders(self.config.TP_JSON)[1][0]
+        s = m.AbertisScannerScreen(FakeSession(), [tp])
+        good, bad = Mock(pid=301), Mock(pid=303)
+        s._finish_job(s.jobs[0], m.builder.ExtractResult(
+            feeds=[good, bad], feeds_ok=[301], feeds_failed=[303]))
+        with patch.object(m, "Worker") as worker, patch.object(s, "_publish_bouquets") as publish:
+            s._finish()
+            self.assertEqual(s.phase, "review")
+            worker.assert_not_called()
+            publish.assert_not_called()
+            with patch.object(s, "_start_extract") as extract:
+                s._review_choice("retry")
+                self.assertEqual(extract.call_args.args[0], [bad])
+                self.assertIn(301, s.ok_feeds)
+
+    def test_scan_options_and_three_backups(self):
+        from unittest.mock import patch
+        m = self.screen_mod
+        with tempfile.TemporaryDirectory() as folder, patch.multiple(
+                m.config, BASE_DIR=folder, BOUQUET_DIR=folder,
+                BOUQUETS_TV=folder+"/bouquets.tv", ASTRA_CONF=folder+"/astra.conf"):
+            menu = m.AbertisMenuScreen(FakeSession())
+            menu.show_page("Scan & bouquets")
+            menu.select()
+            self.assertTrue(m.storage.options()["deep"])
+            p = Path(folder)/m.config.bouquet_filename(-300)
+            for i in range(4):
+                p.write_text(str(i))
+                m.storage.snapshot()
+            copies = m.storage.backups()
+            self.assertEqual(len(copies), 3)
+            m.storage.restore(copies[-1])
+            self.assertEqual(p.read_text(), "1")
+
+    def test_feed_burst_updates_list_once(self):
+        from Abertis import parser, tpdata
+        from unittest.mock import patch
+        screen = self.screen_mod.AbertisScannerScreen(FakeSession(), [])
+        feed = tpdata.Feed(301, 1301, 3, 1, 0, 301)
+        for sid in range(12):
+            screen._queue_service(parser.Service(sid, 1, 1, 0, 1, "TV %d" % sid,
+                                                 "TV", 100, 101, 99), feed)
+        widget = screen["ch_list"]
+        with patch.object(widget, "setList", wraps=widget.setList) as refresh:
+            screen._drain_pending()
+        self.assertEqual(len(widget._list), 12)
+        self.assertEqual(screen._counts[:3], [12, 12, 0])
+        self.assertEqual(refresh.call_count, 1)
 
     def test_read_bouquet_entries(self):
         import tempfile

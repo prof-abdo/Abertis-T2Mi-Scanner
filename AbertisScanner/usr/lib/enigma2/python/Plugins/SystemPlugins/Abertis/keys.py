@@ -37,16 +37,25 @@ def parse_keys(text):
 
 
 _KEY_ID_RE = re.compile(
-    r"^\s*F\s+([0-9A-Fa-f]{4})[0-9A-Fa-f]{4}\s+\S+\s+([0-9A-Fa-f]{16})", re.I)
+    r"^\s*F\s+([0-9A-Fa-f]{4})([0-9A-Fa-f]{4})\s+\S+\s+([0-9A-Fa-f]{16})\b", re.I)
 
 
-def parse_keys_by_sid(text):
-    """Map carrier SID -> CW from any F lines (with or without comment)."""
+def parse_keys_by_sid(text, carrier_pids=None):
+    """For known carriers reject unrelated SID collisions, preferring exact PIDs."""
     out = {}
+    exact = set()
     for line in text.splitlines():
         match = _KEY_ID_RE.search(line.replace("\ufeff", ""))
-        if match:
-            out[int(match.group(1), 16)] = match.group(2).upper()
+        if not match:
+            continue
+        sid, pid = int(match[1], 16), int(match[2], 16)
+        expected = (carrier_pids or {}).get(sid)
+        if expected:
+            if pid in expected:
+                exact.add(sid)
+            elif sid in exact or pid not in (0, 0x1FFF, 0xFFFF):
+                continue
+        out[sid] = match[3].upper()
     return out
 
 
@@ -65,6 +74,11 @@ def read_softcam_keys(config_dir=None):
     hit wins) means the private astra still finds a CW when OSCam is not
     installed and the key only lives in /var/keys or oscam-emu.
     """
+    from .tpdata import load_fallback_feeds
+    carrier_pids = {}
+    for pid, item in load_fallback_feeds().items():
+        if item.get("sid") is not None:
+            carrier_pids.setdefault(int(item["sid"]), set()).add(pid)
     dirs = []
     info = active_oscam()
     if info is not None:
@@ -86,7 +100,7 @@ def read_softcam_keys(config_dir=None):
                 text = f.read()
         except Exception:
             continue
-        for sid, cw in parse_keys_by_sid(text).items():
+        for sid, cw in parse_keys_by_sid(text, carrier_pids).items():
             merged.setdefault(sid, cw)
     return merged
 

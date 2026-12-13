@@ -221,7 +221,7 @@ class TestController(unittest.TestCase):
         # "can't allocate frontend!" while the scan object was alive).
         self.assertIsNone(controller.scan)
 
-    def test_start_retries_when_frontend_busy(self):
+    def test_busy_frontend_released_before_next_attempt(self):
         _version, tps = tpdata.load_transponders(
             str(SHARE / "abertis_transponders.json"))
         tp = [t for t in tps if t.freq_khz == 11302000][0]
@@ -233,7 +233,10 @@ class TestController(unittest.TestCase):
                 t, parm_cls=FakeParm),
             feid_finder=lambda pos: 0)
         result = controller.start_tp(tp)
-        self.assertEqual(result, 0)
+        self.assertNotEqual(result, 0)
+        self.assertIsNone(controller.scan)
+        self.assertEqual(flaky.start_calls, 1)
+        self.assertEqual(controller.start_tp(tp), 0)
         self.assertEqual(flaky.start_calls, 2)
         self.assertTrue(controller.done)
         self.assertEqual(len(controller.services), 1)

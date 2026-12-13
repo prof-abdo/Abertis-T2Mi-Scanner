@@ -36,6 +36,23 @@ update, restart the GUI at your convenience to load the new version.
 Select satellites with **OK**, check signal with **Yellow**, start scanning
 with **Green** or manage transponders with **Blue**.
 
+### Scan and review
+
+Under **MENU → Scan & bouquets**, leave **Deep scan** off for fast discovery
+or enable it for fresh tuning and longer captures. The scanner uses `ffprobe`
+when available to read dimensions from captured video. If the sample has no
+usable dimensions, it uses DVB signalling and the channel name.
+
+**Markers** groups channels by UHD / 4K, HD, SD and Radio. Empty groups are
+skipped. **TV A–Z** sorts TV alphabetically before radio and disables markers.
+Settings apply when the next scan is saved.
+
+Review the proposed totals before saving. **Green** saves, **Yellow** retries
+failed inputs only, and **Red** discards the proposed bouquet. Previous
+playable entries retained after a failed input are included in the totals.
+**MENU → Restore** offers the last three pre-scan snapshots of scanner
+bouquets and private playback routes. Restoring restarts private playback.
+
 An AGC percentage prefixed with `~` is an SNR-based display estimate using
 OpenATV's `FrontendInfo.getAGC` curve, not measured RF strength. It is only
 shown with a tuner lock and usable SNR when the frontend does not provide

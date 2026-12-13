@@ -78,19 +78,32 @@ def _new_block(feed):
 
 def ensure_feed_service(lamedb_path, feed, manifest_path):
     """Return the type-1 service ref for the feed, creating the block if needed."""
+    ensure_feed_services(lamedb_path, [feed], manifest_path)
+    return feed.ref
+
+
+def ensure_feed_services(lamedb_path, feeds, manifest_path):
+    """Index only scanner-owned blocks and commit one update per mux."""
     lines = _read_lines(lamedb_path)
-    name = b"Abertis PID %d\n" % feed.pid
-    provider = _provider(feed)
-    index = _find_type1(lines, feed)
+    indexes = {}
+    for i in range(len(lines) - 2):
+        name = lines[i + 1].strip()
+        if NAME_RE.match(name):
+            fields = _match(lines[i])
+            if fields and fields[4] == 1:
+                indexes.setdefault((fields[:4], name), i)
+    additions = {}
     changed = False
-    if index is not None:
-        if lines[index + 1] != name:
-            lines[index + 1] = name
+    for feed in feeds:
+        block = _new_block(feed)
+        key = ((feed.sid, feed.namespace, feed.tsid, feed.onid), block[1].strip())
+        index = indexes.get(key)
+        if index is None:
+            additions[key] = block
+        elif lines[index + 1:index + 3] != block[1:]:
+            lines[index + 1:index + 3] = block[1:]
             changed = True
-        if lines[index + 2] != provider:
-            lines[index + 2] = provider
-            changed = True
-    else:
+    if additions:
         insert_at = None
         for i in range(len(lines) - 1, -1, -1):
             if lines[i].strip() == b"end":
@@ -98,14 +111,13 @@ def ensure_feed_service(lamedb_path, feed, manifest_path):
                 break
         if insert_at is None:
             insert_at = len(lines)
-        lines[insert_at:insert_at] = _new_block(feed)
+        lines[insert_at:insert_at] = [line for block in additions.values() for line in block]
         changed = True
 
     if changed:
         backup = manifest.backup_once(lamedb_path)
         manifest.record(manifest_path, lamedb_path, backup)
         _write_lines(lamedb_path, lines)
-    return feed.ref
 
 
 def detect_feed_services(lamedb_path, catalog):
@@ -116,6 +128,48 @@ def detect_feed_services(lamedb_path, catalog):
         if _find_type1(lines, feed) is not None or _find_any(lines, feed) is not None:
             found.append((feed, feed.ref))
     return found
+
+
+def outer_data_refs(lamedb_path, tp):
+    """Return tuning hints only for an exact, data-only Hispasat mux."""
+    if (tp.orb != -300 or tp.kind != "biss" or tp.onid != "0000"
+            or not tp.tsid or not tp.pids or tp.pol not in ("H", "V")
+            or tp.is_id is not None or tp.t2mi_plp_id is not None):
+        return []
+    lines = _read_lines(lamedb_path)
+    muxes = []
+    for i, line in enumerate(lines[:-1]):
+        if not line.startswith(b"0ce4"):
+            continue
+        parts = line.strip().split(b":")
+        if len(parts) != 3 or parts[1].lower() != tp.tsid.lower().encode() or parts[2] != b"0000":
+            continue
+        tuning = lines[i + 1].strip()
+        if not tuning.startswith(b"s "):
+            continue
+        fields = tuning[2:].split(b":")
+        if (len(fields) >= 5 and int(fields[0]) == tp.freq_khz and int(fields[1]) == tp.sr
+                and int(fields[2]) == ("H", "V").index(tp.pol)
+                and int(fields[4]) % 3600 == tp.pos):
+            muxes.append(line.strip())
+    if len(muxes) != 1:
+        return []
+    marker = b":" + muxes[0] + b":"
+    refs = []
+    for i, line in enumerate(lines[:-2]):
+        if marker not in line:
+            continue
+        fields = _match(line)
+        if not fields:
+            continue
+        sid, ns, tsid, onid, kind = fields
+        name = lines[i + 1].strip()
+        if kind == 12:
+            if sid != 0xfffe:
+                refs.append(("", "1:0:C:%X:%X:%X:%X:0:0:0:" % (sid, tsid, onid, ns)))
+        elif kind != 100 and not (kind == 1 and (NAME_RE.match(name) or b" SID 0x" in name)):
+            return []  # A native channel needs the normal Enigma2 scan.
+    return refs
 
 
 def discover_data_services(lamedb_path):

@@ -1,12 +1,15 @@
 # -*- coding: utf-8 -*-
 """Minimal MPEG-TS SI parser for the decapsulated Abertis stream."""
 
+import json
+import subprocess
 import time
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 VIDEO_TYPES = {0x01, 0x02, 0x1B, 0x24, 0x81}
 AUDIO_TYPES = {0x03, 0x04, 0x0F, 0x11, 0x1C}
+PROBE_BYTES = 384 * 1024
 VIDEO_CODECS = {0x01: "MPEG1", 0x02: "MPEG2", 0x10: "MPEG4",
                 0x1B: "H264", 0x24: "HEVC", 0x81: "VIDEO"}
 AUDIO_CODECS = {0x03: "MPEG", 0x04: "MPEG", 0x0F: "AAC",
@@ -27,6 +30,39 @@ class Service:
     pmt_pid: int | None
     vcodec: str = ""
     acodec: str = ""
+    width: int = 0
+    height: int = 0
+    field_order: str = ""
+
+
+def _video_info(data):
+    probe = subprocess.run(
+        ["/usr/bin/ffprobe", "-v", "quiet", "-f", "mpegts",
+         "-select_streams", "v", "-show_entries", "stream=id,width,height,field_order",
+         "-of", "json", "pipe:0"], input=data, stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL, timeout=4, check=True)
+    result = {}
+    for item in json.loads(probe.stdout).get("streams", []):
+        if item.get("width") and item.get("height") and item.get("id"):
+            result[int(str(item["id"]), 0)] = (
+                int(item["width"]), int(item["height"]), item.get("field_order", ""))
+    return result
+
+
+def measure(data, services):
+    if not any(s.vpid is not None for s in services):
+        return services
+    try:
+        sizes = _video_info(data)
+    except (OSError, subprocess.SubprocessError, ValueError, TypeError):
+        return services
+    measured = []
+    for service in services:
+        if service.vpid in sizes:
+            w, h, order = sizes[service.vpid]
+            service = replace(service, width=w, height=h, field_order=order)
+        measured.append(service)
+    return measured
 
 
 def _iter_packets(data):
@@ -163,12 +199,25 @@ def _parse_sdt(section):
     return tsid, onid, services
 
 
-def parse_ts(data, namespace=0, require_media=False):
+def parse_ts(data, namespace=0, require_media=False, require_complete=False,
+             diagnostics=None):
+    if diagnostics is not None:
+        diagnostics.update(bytes=len(data), reason="no PAT" if data else "empty capture")
     media = set() if require_media else None
     sections = _collect_sections(data, {0x00, 0x11}, media)
     pat = None
     tables = {}
+    stable = {}
     for _pid, section in sections:
+        if require_complete and (_pid, section[0]) in ((0, 0), (17, 0x42)):
+            # Only fast-finish on repeated, current, single-section PAT/SDT.
+            # Changing or multi-section tables need the full capture.
+            if len(section) < 12 or not section[5] & 1 or section[6:8] != b"\0\0":
+                return []
+            previous, count = stable.get(_pid, (section, 0))
+            if previous != section:
+                return []
+            stable[_pid] = (section, count + 1)
         if _pid == 0 and section[0] == 0x00:
             pat = _parse_pat(section)
         elif _pid == 17 and section[0] == 0x42:
@@ -179,6 +228,11 @@ def parse_ts(data, namespace=0, require_media=False):
         return []
 
     pat_tsid, programs = pat
+    if require_complete:
+        if len(stable) != 2 or any(count < 2 for _, count in stable.values()):
+            return []
+        if {sid for sid, _ in programs} != set(tables.get(pat_tsid, (0, {}))[1]):
+            return []
     pmt_pids = {pid for _pnr, pid in programs}
     pmts = {}
     for pid, section in _collect_sections(data, pmt_pids):
@@ -189,6 +243,13 @@ def parse_ts(data, namespace=0, require_media=False):
             pmts[parsed[0]] = (pid, parsed[2])
 
     sdt_onid, names = tables.get(pat_tsid, (0, {}))
+    if diagnostics is not None:
+        matched = [sid for sid, pid in programs if sid in pmts and pmts[sid][0] == pid]
+        named = [sid for sid in matched if sid in names and names[sid][2].strip()]
+        diagnostics.update(programs=len(programs), pmts=len(matched), names=len(named),
+                           reason=("no matching PMT" if not matched else
+                                   "no matching SDT names" if not named else
+                                   "no validated media"))
 
     services = []
     for pnr, _pmt_pid in programs:
@@ -229,11 +290,17 @@ def parse_ts(data, namespace=0, require_media=False):
             vcodec=VIDEO_CODECS.get(vtype, ""),
             acodec=AUDIO_CODECS.get(atype, ""),
         ))
+    if require_complete and (len(services) != len(programs)
+                             or any(not s.name or s.service_type >= 0x80 for s in services)):
+        return []
+    if diagnostics is not None and any(s.name.strip() and s.service_type < 0x80
+                                       for s in services):
+        diagnostics["reason"] = "ok"
     return sorted(services, key=lambda s: s.sid)
 
 
 def parse_url(url, timeout=15.0, max_bytes=6_000_000, opener=None,
-              deadline=None):
+              deadline=None, diagnostics=None):
     """Fetch a live TS and parse its SI tables.
 
     ``deadline`` bounds the total wall-clock time spent reading.  A live HTTP
@@ -245,6 +312,7 @@ def parse_url(url, timeout=15.0, max_bytes=6_000_000, opener=None,
         def opener(url, timeout):
             return urllib.request.urlopen(url, timeout=timeout)
     response = opener(url, timeout)
+    ready = None
     try:
         if deadline is None:
             data = response.read(max_bytes)
@@ -265,6 +333,15 @@ def parse_url(url, timeout=15.0, max_bytes=6_000_000, opener=None,
                     end = time.monotonic() + deadline
                 chunks.append(chunk)
                 total += len(chunk)
+                # One bounded probe for ordinary feeds. Keep the longer
+                # T2-MI capture and the original deadline for partial muxes.
+                if total - len(chunk) < PROBE_BYTES <= total and max_bytes <= 2_000_000:
+                    probe_start = time.monotonic()
+                    ready = parse_ts(b"".join(chunks), require_media=True,
+                                     require_complete=True)
+                    if ready:
+                        break
+                    end += time.monotonic() - probe_start
             data = b"".join(chunks)
     finally:
         close = getattr(response, "close", None)
@@ -273,4 +350,6 @@ def parse_url(url, timeout=15.0, max_bytes=6_000_000, opener=None,
                 close()
             except Exception:
                 pass
-    return parse_ts(data, require_media=True)
+    if ready and diagnostics is not None:
+        diagnostics.update(bytes=len(data), reason="ok")
+    return measure(data, ready or parse_ts(data, require_media=True, diagnostics=diagnostics))

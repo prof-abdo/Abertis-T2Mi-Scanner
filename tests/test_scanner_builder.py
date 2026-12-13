@@ -230,6 +230,71 @@ class TestExtractTp(unittest.TestCase):
         self.assertEqual(result.native, scanned)
         self.assertFalse(self.astra.started)
 
+    def test_fast_carriers_require_exact_mux_and_every_configured_pid(self):
+        from dataclasses import replace
+        tp = self.tps[12548500]
+        header = ("eDVB services /4/\ntransponders\n0ce4b104:ea67:0000\n"
+                  "\ts 12548500:29600000:1:3:-300:2:0:1:2:3:2\n/\nservices\n")
+        blocks = ["%04x:0ce4b104:ea67:0000:12:0:0\nCarrier\np:DVB\n" % sid
+                  for sid in (1701, 1702, 1703)]
+        def candidates(target, rows):
+            Path(self.lamedb).write_text(header + "".join(rows) + "end\n")
+            return builder.cached_carriers(target, self.lamedb, self.pnr, self.fallback)
+        self.assertFalse(candidates(tp, blocks[:-1]))
+        self.assertFalse(candidates(replace(tp, pol="H"), blocks))
+        self.assertFalse(candidates(replace(tp, freq_khz=12549000), blocks))
+        self.assertFalse(candidates(tp, blocks + [blocks[0].replace(":12:", ":2:")]))
+        refs = candidates(tp, blocks)
+        self.assertEqual([builder.parse_ref(ref)["sid"] for _, ref in refs], [1701, 1702, 1703])
+
+    def test_shared_sid_does_not_override_another_carrier(self):
+        from Abertis import keys
+        mapping = {1002: {8002}}
+        other = "F 03EA0123 00 1111111111111111"
+        exact = "F 03EA1F42 00 2222222222222222"
+        generic = "F 03EAFFFF 00 3333333333333333"
+        self.assertEqual(keys.parse_keys_by_sid(other, mapping), {})
+        self.assertEqual(keys.parse_keys_by_sid("\n".join([exact, generic, other]), mapping),
+                         {1002: "2222222222222222"})
+        self.assertEqual(keys.parse_keys_by_sid(generic, mapping), {1002: "3333333333333333"})
+        self.assertEqual(keys.parse_keys_by_sid(other, {}), {1002: "1111111111111111"})
+
+    def test_retry_failed_sibling_without_repeating_good_feed(self):
+        from collections import Counter
+        calls = Counter()
+        class SlowParser(FakeParser):
+            def parse_url(self, url, timeout=None, deadline=None, max_bytes=None):
+                pid = int(url.split("/pid")[1])
+                calls[pid] += 1
+                if pid == 702 and max_bytes < 6_000_000:
+                    return []
+                if pid == 703 and calls[pid] == 1:
+                    raise TimeoutError("timed out")
+                return super().parse_url(url)
+        mux = [tpdata.Feed(p, p + 1000, 60007, 0, 0xce4b104, p) for p in (701, 702, 703)]
+        args = self._kwargs()
+        args["parser"] = SlowParser()
+        result = builder.extract_feeds(mux, **args)
+        self.assertEqual(result.feeds_ok, [701, 702, 703])
+        self.assertEqual(calls, {701: 1, 702: 2, 703: 2})
+
+    def test_same_live_name_different_regions_survive_rescan(self):
+        from Abertis import bouquet
+        class RegionalParser(FakeParser):
+            def parse_url(self, url, **kwargs):
+                sid = 504 if url.endswith("2025") else 544
+                return [parser.Service(sid, 1001, 8916, 0, 1, "La 1 HD", "RTVE", 51, 52, 50)]
+        mux = [tpdata.Feed(p, p+1000, 60020, 1, 0xce40000, p) for p in (2025, 2027)]
+        args = self._kwargs()
+        args["parser"] = RegionalParser()
+        result = builder.extract_feeds(mux, pnr=self.pnr, **args)
+        path = os.path.join(self.dir, "regions.tv")
+        bouquet.build_mixed_bouquet(result.services, [], path, "Test")
+        text = Path(path).read_text()
+        self.assertEqual(text.count("#SERVICE 1:0:"), 2)
+        self.assertIn("La 1 HD Extremadura", text)
+        self.assertIn("La 1 HD Murcia", text)
+
     def test_astra_conf_embeds_biss_key_without_oscam(self):
         # The integrated BISS emulator is the shipped astra binary: the CW
         # is applied to the streamserver input (#biss=), no OSCam involved.
@@ -358,7 +423,60 @@ class TestExtractTp(unittest.TestCase):
             path, "TEST")
         with open(path, encoding="utf-8") as f:
             text = f.read()
-        self.assertEqual(text.count("#SERVICE"), 1)
+        self.assertEqual(text.count("#SERVICE 1:0:"), 1)
+
+    def test_measured_video_overrides_name_and_markers_optional(self):
+        from Abertis import bouquet
+        from unittest.mock import patch
+        feed = tpdata.Feed(702, 1702, 60007, 0, 0xce4b104, 702)
+        service = parser.Service(149, 42, 1, 0, 1, "Cinema HD", "", 256, 2, 3)
+        with patch.object(parser, "_video_info", return_value={
+                256: (3840, 2160, "progressive"), 257: (720, 576, "tt")}):
+            measured, = parser.measure(b"sample", [service])
+        path = str(Path(self.dir)/"measured.tv")
+        bouquet.build_bouquet([(measured, feed)], path)
+        self.assertIn("#DESCRIPTION UHD / 4K", Path(path).read_text())
+        bouquet.build_mixed_bouquet([(measured, feed)], [], path, "Test", markers=False)
+        self.assertNotIn("1:64:", Path(path).read_text())
+
+    def test_hd_hevc_is_not_necessarily_uhd(self):
+        from Abertis import bouquet
+        self.assertEqual(bouquet._entry_rank("La1HD HEVC Sat", 0x1F), 1)
+        self.assertEqual(bouquet._entry_rank("Canal 4K", 0x1F), 0)
+        self.assertEqual(bouquet._entry_rank("Cinema", 0x20), 0)
+
+    def test_quality_markers_and_retained_hd_without_name_hint(self):
+        from Abertis import bouquet
+        feed = tpdata.Feed(702, 1702, 60007, 0, 0xce4b104, 702)
+        hd = parser.Service(149, 42, 1, 0, 0x19, "Antena 3", "", 1, 2, 3)
+        native = [("Radio", "1:0:2:4:1:1:1040000:0:0:0:"),
+                  ("SD Test", "1:0:1:3:1:1:1040000:0:0:0:"),
+                  ("Cinema 4K", "1:0:20:1:1:1:1040000:0:0:0:")]
+        path = str(Path(self.dir) / "markers.tv")
+        bouquet.build_mixed_bouquet([(hd, feed)], native, path, "TEST")
+        first = Path(path).read_text()
+        self.assertEqual([l[13:] for l in first.splitlines() if l.startswith("#DESCRIPTION ")],
+                         ["UHD / 4K", "Cinema 4K", "HD", "Antena 3", "SD", "SD Test", "Radio", "Radio"])
+        self.assertEqual(first.count("#SERVICE 1:64:"), 4)
+        bouquet.build_mixed_bouquet([], native + [("Antena 3", bouquet.service_ref(hd, feed)),
+                                    ("OLD", "1:64:FF:0:0:0:0:0:0:0::OLD")], path, "TEST")
+        self.assertEqual(Path(path).read_text(), first)
+        bouquet.build_mixed_bouquet([(hd, feed)], [], path, "TEST")
+        self.assertEqual(Path(path).read_text().count("#SERVICE 1:64:"), 1)
+
+    def test_national_and_canarias_same_sid_and_live_name(self):
+        from Abertis import bouquet
+        pairs = []
+        for pid in (303, 702):
+            feed = tpdata.Feed(pid, pid+1000, 60007, 0, 0xce4b104, pid)
+            svc = parser.Service(149, 42, 1, 0, 0x19, "Antena 3", "", 1, 2, 3)
+            pairs.append((builder._regional_service(svc, feed, self.pnr), feed))
+        path = str(Path(self.dir) / "regional.tv")
+        bouquet.build_mixed_bouquet(builder._dedupe(pairs + pairs), [], path, "TEST")
+        text = Path(path).read_text()
+        self.assertEqual(text.count("#SERVICE 1:0:"), 2)
+        self.assertIn("#DESCRIPTION Antena 3 Canarias\n", text)
+        self.assertIn("#DESCRIPTION Antena 3\n", text)
 
     def test_mixed_bouquet_sorted_by_quality(self):
         from Abertis import bouquet as bq_mod
@@ -387,7 +505,7 @@ class TestExtractTp(unittest.TestCase):
             text = f.read()
         self.assertNotIn("FFFE", text)
         order = [line.split(" ", 1)[1] for line in text.splitlines()
-                 if line.startswith("#DESCRIPTION")]
+                 if line.startswith("#DESCRIPTION") and line[13:] not in ("UHD / 4K", "HD", "SD", "Radio")]
         self.assertEqual(order[0], "La 1 UHD")
         self.assertEqual(order[1], "La 2 UHD")
         self.assertIn("La 1 HD", order)
@@ -413,9 +531,9 @@ class TestExtractTp(unittest.TestCase):
         bq_mod.build_mixed_bouquet([], native, path, "MIS 26.0E")
         with open(path, encoding="utf-8") as f:
             text = f.read()
-        self.assertEqual(text.count("#SERVICE"), 6)
+        self.assertEqual(text.count("#SERVICE 1:0:"), 6)
         order = [line.split(" ", 1)[1] for line in text.splitlines()
-                 if line.startswith("#DESCRIPTION")]
+                 if line.startswith("#DESCRIPTION") and line[13:] not in ("HD", "SD")]
         self.assertEqual(order[:4], ["Aflam HD", "Al Aoula HD",
                                      "Arryadia HD", "Assadissa HD"])
         self.assertEqual(order[4:], ["Laayoune TV", "Tamazight"])
@@ -449,6 +567,18 @@ class TestExtractTp(unittest.TestCase):
             name="Real Name", provider="", vpid=None, apid=None,
             pmt_pid=7284)
         self.assertEqual(bq_mod._service_name(named, feed), "Real Name")
+
+    def test_mux_updates_lamedb_once_and_preserves_other_services(self):
+        from Abertis import feeds
+        from unittest.mock import patch
+        mux = [tpdata.Feed(pid, pid, 3, 1, 0, pid) for pid in range(20, 26)]
+        with patch.object(feeds, "_write_lines", wraps=feeds._write_lines) as writes:
+            builder.extract_feeds(mux, **self._kwargs())
+            builder.extract_feeds(mux, **self._kwargs())
+        text = Path(self.lamedb).read_bytes()
+        self.assertIn(b"11302H SID 0xcc6", text)
+        self.assertEqual(text.count(b"Abertis PID "), 6)
+        self.assertEqual(writes.call_count, 1)
 
     def test_auto_detect_feeds_from_lamedb(self):
         with open(self.lamedb, "w", encoding="utf-8") as f:
@@ -507,6 +637,31 @@ def _sdt_section(services, tsid=0x2D85, onid=0x012D):
 
 
 class TestParserCodecs(unittest.TestCase):
+    def test_capture_stops_only_after_all_programs_have_live_media(self):
+        class Capture(io.BytesIO):
+            def close(self):
+                self.consumed = self.tell()
+                super().close()
+
+        pat = _pat_section(389, 100)
+        pat = b"\x00\x00\x11" + pat[3:-4] + struct.pack(">HH", 390, 0xE065) + pat[-4:]
+        cycle = (_ts_packet(0, pat)
+                 + _ts_packet(100, _pmt_section(389, 501, [(27, 501)]))
+                 + _ts_packet(101, _pmt_section(390, 502, [(27, 502)]))
+                 + _ts_packet(17, _sdt_section([(389, 1, b"TV", b"One"),
+                                               (390, 1, b"TV", b"Two")]))
+                 + _ts_packet(501, b"\x00\x01\xe0") + _ts_packet(8191, b"") * 100)
+        complete = cycle + _ts_packet(502, b"\x00\x01\xe0")
+        for prefix in (b"", cycle * 65):
+            data = prefix + complete * 110
+            capture = Capture(data)
+            result = parser.parse_url("test", deadline=5, max_bytes=2_000_000,
+                                      opener=lambda *_: capture)
+            self.assertEqual(result, parser.parse_ts(data[:2_000_000], require_media=True))
+            self.assertEqual([s.name for s in result], ["One", "Two"])
+            if not prefix:
+                self.assertLess(capture.consumed, 1_000_000)
+
     def test_private_audio_radio_uses_live_audio_pid_and_radio_ref(self):
         from Abertis import bouquet
         ts = _ts_packet(0, _pat_section(40005, 100))
@@ -517,6 +672,20 @@ class TestParserCodecs(unittest.TestCase):
         self.assertEqual(service.apid, 2022)
         feed = tpdata.Feed(8008, 1008, 60008, 0, 0xce4b127, 8008)
         self.assertTrue(bouquet.service_ref(service, feed).startswith("1:0:2:"))
+
+    def test_capture_diagnostics_distinguish_missing_tables_and_absent_video(self):
+        ts = _ts_packet(8191, b"") * 3
+        for extra, reason in [
+                (b"", "no PAT"),
+                (_ts_packet(0, _pat_section(389, 100)), "no matching PMT"),
+                (_ts_packet(100, _pmt_section(389, 2501, [(27, 2501)])), "no matching SDT names"),
+                (_ts_packet(17, _sdt_section([(389, 1, b"RTVE", b"Clan HD")])), "no validated media")]:
+            ts += extra
+            info = {}
+            self.assertEqual(parser.parse_url("test", opener=lambda *_: io.BytesIO(ts),
+                                              diagnostics=info), [])
+            self.assertEqual(info["reason"], reason)
+            self.assertEqual(info["bytes"], len(ts))
 
     def test_live_capture_rejects_video_advertised_but_not_carried(self):
         ts = _ts_packet(0, _pat_section(389, 100))

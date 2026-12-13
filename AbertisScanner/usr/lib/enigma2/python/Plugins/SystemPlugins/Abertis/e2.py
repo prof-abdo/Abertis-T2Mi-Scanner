@@ -30,7 +30,8 @@ def zap(ref):
     # Prefer the native API: the web API only finds services that are already
     # in the current bouquet and can silently fall back to the old service.
     try:
-        from enigma import NavigationInstance, eServiceReference
+        import NavigationInstance
+        from enigma import eServiceReference
         service = eServiceReference(ref)
         NavigationInstance.instance.playService(service)
         return True
@@ -46,7 +47,7 @@ def zap(ref):
 
 def stop_service():
     try:
-        from enigma import NavigationInstance
+        import NavigationInstance
         NavigationInstance.instance.stopService()
         return True
     except Exception:
@@ -55,7 +56,7 @@ def stop_service():
 
 def current_service():
     try:
-        from enigma import NavigationInstance
+        import NavigationInstance
         ref = NavigationInstance.instance.getCurrentlyPlayingServiceReference()
         if ref is not None:
             return ref.toString(), ""
@@ -64,9 +65,14 @@ def current_service():
     return None
 
 
-def is_recording():
+def is_recording(nav=None):
     try:
-        from enigma import NavigationInstance
-        return bool(NavigationInstance.instance.RecordTimer.isRecording())
+        if nav is None:
+            import NavigationInstance
+            nav = NavigationInstance.instance
+        # Private Astra streams may also appear in getRecordings().
+        if getattr(nav, "RecordTimer", None) is not None:
+            return bool(nav.RecordTimer.isRecording())
+        return bool(nav.getRecordings())
     except Exception:
         return False

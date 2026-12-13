@@ -181,19 +181,8 @@ class ScanController(object):
         feid = self._feid_finder(getattr(tp, "pos", 0))
         _log("scanctrl: start %s feid=%d flags=%d" % (tp.name, feid, flags))
         result = self.scan.start(feid, flags, 0)
-        attempts = 0
-        while result and attempts < 3:
-            attempts += 1
-            _log("scanctrl: start returned %s, retry %d" % (result, attempts))
-            time.sleep(0.7)
-            self._stop_private_astra()
-            self._cleanup()
-            self.scan = self._new_scan()
-            self.scan.newService.get().append(self._on_new_service)
-            self.scan.statusChanged.get().append(self._on_status_changed)
-            self.scan.addInitial(self._parm_builder(tp))
-            result = self.scan.start(feid, flags, 0)
         if result:
+            self._cleanup()
             self.error = "eComponentScan.start returned %s" % result
             self.done = True
             _log("scanctrl: start failed: %s" % self.error)
