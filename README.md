@@ -39,6 +39,14 @@ Compare the digest with the one shown on the release page. Images that offer
 a local-extension installer can also install the same file from
 **Setup → Software management → Advanced options**.
 
+### Missing TV channels (Astra-SM)
+
+If a scan returns only native radio stations, check
+`/tmp/abertisscanner.log` for `Astra-SM missing`. The scanner now unpacks
+the image's `astra-sm` package directly and installs the Abertis helper even
+when the package manager rejects the offline architecture. On 32-bit images
+you can also run `opkg install astra-sm` and restart the GUI.
+
 ### No OSCam required
 
 Playback and BISS descrambling run inside the plugin's private Astra on

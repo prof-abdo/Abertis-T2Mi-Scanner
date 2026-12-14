@@ -203,6 +203,7 @@ class Feed:
     data_pid: int
     pmt_pid: int = None
     key: str = None
+    alt_key: str = None
     t2mi: bool = False
     plp: int = None
     pnr: int = None

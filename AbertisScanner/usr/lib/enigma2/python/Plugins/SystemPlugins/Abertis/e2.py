@@ -70,9 +70,16 @@ def is_recording(nav=None):
         if nav is None:
             import NavigationInstance
             nav = NavigationInstance.instance
-        # Private Astra streams may also appear in getRecordings().
+        # getRecordings() is the public API; RecordTimer is a fallback for
+        # images that do not expose it.
+        recordings = getattr(nav, "getRecordings", None)
+        if callable(recordings):
+            try:
+                return bool(recordings())
+            except Exception:
+                pass
         if getattr(nav, "RecordTimer", None) is not None:
             return bool(nav.RecordTimer.isRecording())
-        return bool(nav.getRecordings())
+        return False
     except Exception:
         return False

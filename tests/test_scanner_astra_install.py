@@ -88,12 +88,16 @@ class TestInstall(unittest.TestCase):
         self.assertEqual((self.root / "usr/bin/t2mi_decap").read_bytes(),
                          (setup.DATA / "arm64/t2mi_decap.openssl3").read_bytes())
 
-    def test_feed_failure_does_not_publish(self):
+    def test_feed_failure_still_installs_helper_and_warns(self):
         with patch.object(setup, "architecture", return_value="mips"), \
                 patch.object(setup, "feed_binaries", side_effect=RuntimeError("feed")):
-            with self.assertRaisesRegex(RuntimeError, "feed"):
-                setup.install()
-        self.assertFalse((self.root / "etc").exists())
+            result = setup.install()
+        self.assertEqual(list(result), [setup.HELPER, setup.INIT, setup.CONF])
+        self.assertTrue(result.warnings)
+        self.assertTrue((self.root / setup.HELPER).exists())
+        self.assertTrue((self.root / setup.INIT).exists())
+        self.assertTrue((self.root / setup.CONF).exists())
+        self.assertFalse((self.root / setup.ASTRA).exists())
 
     def test_native_feed_install_preserves_init_and_selects_helper(self):
         init = self.root / setup.INIT

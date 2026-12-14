@@ -747,6 +747,23 @@ class TestScreens(unittest.TestCase):
             self.assertTrue(prefs["alphabetic"])
             self.assertFalse(prefs["keep_order"])
 
+    def test_report_shows_missing_astra_reason(self):
+        m = self.screen_mod
+        tp = m.tpdata.load_transponders(self.config.TP_JSON)[1][0]
+        old = m.language.code
+        m.language.code = "EN"
+        try:
+            s = m.AbertisScannerScreen(FakeSession(), [tp])
+            s._finish_job(s.jobs[0], m.builder.ExtractResult(
+                blocked="Astra-SM missing", feeds_failed=[801]))
+            s._finish()
+            cls, args, _kw = s.session.opened[-1]
+            report = cls(s.session, *args)
+            text = report["description"].text
+        finally:
+            m.language.code = old
+        self.assertIn("Astra-SM missing", text)
+
     def test_arabic_report_summary_keeps_labels_first(self):
         m = self.screen_mod
         old = m.language.code

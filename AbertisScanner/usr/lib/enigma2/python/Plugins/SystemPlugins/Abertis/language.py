@@ -69,6 +69,8 @@ STRINGS = {
     "Alphabetical TV, then radio. Disables markers.": ("TV par ordre alphabétique, puis radio. Désactive les séparateurs.", "التلفزيون أبجدياً ثم الراديو. يعطّل الفواصل.", "TV alphabetisch, dann Radio. Deaktiviert Markierungen."),
     "Scan report": ("Rapport de recherche", "تقرير البحث", "Suchbericht"),
     "Failed PIDs": ("PID en échec", "معرّفات فاشلة", "Fehlgeschlagene PIDs"),
+    "Reason": ("Raison", "\u0627\u0644\u0633\u0628\u0628", "Grund"),
+    "Astra-SM missing": ("Astra-SM manquant", "\u0645\u0644\u0641\u0627\u062a Astra-SM \u0646\u0627\u0642\u0635\u0629", "Astra-SM fehlt"),
     "Retry failed PIDs": ("Réessayer les PID en échec", "إعادة محاولة المعرّفات الفاشلة", "Fehlgeschlagene PIDs erneut suchen"),
     "Discard": ("Abandonner", "تجاهل", "Verwerfen"),
     "Restore": ("Restaurer", "استرجاع", "Wiederherstellen"),

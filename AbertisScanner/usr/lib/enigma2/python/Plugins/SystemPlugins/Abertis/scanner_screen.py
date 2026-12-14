@@ -267,7 +267,7 @@ def _fit_skin(screen):
 
 
 def _busy(session):
-    return (astracore.scan_active() or session.nav.getRecordings()
+    return (astracore.scan_active() or e2.is_recording(session.nav)
             or (updates.current and updates.current.installing))
 
 
@@ -306,7 +306,10 @@ class AbertisMenuScreen(Screen):
         self.show_page("Settings")
 
     def focus_items(self):
-        self["items"].enableAutoNavigation(False)
+        try:
+            self["items"].enableAutoNavigation(False)
+        except (AttributeError, TypeError):
+            pass
         self.setFocus(self["items"])
         self.preview()
 
@@ -453,7 +456,10 @@ class ScanReport(Screen):
             self.choices.append(("Retry failed PIDs", "retry"))
         self.choices.append(("Discard", "discard"))
         self["items"] = MenuList(["   " + _(name) for name, _key in self.choices])
-        self["items"].enableAutoNavigation(False)
+        try:
+            self["items"].enableAutoNavigation(False)
+        except (AttributeError, TypeError):
+            pass
         self.onLayoutFinish.append(self.focus_items)
         for key, text in (("hdr_title", _("Scan report")), ("heading", _("Services")),
                           ("session_badge", "Abertis / T2Mi Scanner"), ("description", summary),
@@ -979,6 +985,7 @@ class AbertisScannerScreen(Screen):
         self.per_orb = {}
         self.prefs = storage.options()
         self.failed = {}
+        self.blocked = ""
         self.backup = None
         self.approved = False
         self.preview_entries = {}
@@ -1570,6 +1577,8 @@ class AbertisScannerScreen(Screen):
         slot.setdefault("scanned", set()).update(f.pid for f in extracted.feeds)
         if job["tp"] is not None:
             slot["scanned"].update(job["tp"].pids)
+        if getattr(extracted, "blocked", None):
+            self.blocked = extracted.blocked
         if extracted.errors:
             _log("job %s errors: %s" % (job["title"], extracted.errors[:4]))
 
@@ -1623,6 +1632,8 @@ class AbertisScannerScreen(Screen):
         summary = _report_summary(
             counts, added, len(self.failed), self.original_tps, elapsed,
             len(self.ok_feeds), len(self.ok_feeds) + len(self.failed))
+        if self.blocked:
+            summary += "\n%s: %s" % (_("Reason"), _(self.blocked))
         self._set_progress(100)
         self.timer.start(30000, False)
         self.session.openWithCallback(self._review_choice, ScanReport, summary,

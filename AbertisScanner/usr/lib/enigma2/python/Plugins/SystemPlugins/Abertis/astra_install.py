@@ -1,4 +1,5 @@
 """Provision missing system Astra files without running package service hooks."""
+import io
 import os
 from pathlib import Path
 import platform
@@ -6,6 +7,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 
 from . import astracore, config
@@ -56,6 +58,66 @@ def manager():
     raise RuntimeError("No opkg or apt-get on this image")
 
 
+def _ar_members(data):
+    """Yield (name, body) from a Debian ar archive without external tools."""
+    if not data.startswith(b"!<arch>\n"):
+        raise RuntimeError("astra-sm package is not an ar archive")
+    pos = 8
+    while pos + 60 <= len(data):
+        header = data[pos:pos + 60]
+        name = header[:16].decode("ascii", "replace").strip().rstrip("/")
+        size = int(header[48:58].decode("ascii", "replace").strip() or 0)
+        body = data[pos + 60:pos + 60 + size]
+        yield name, body
+        pos += 60 + size + (size & 1)
+
+
+def _zstd_decompress(body):
+    try:
+        from compression import zstd
+        return zstd.decompress(body)
+    except ImportError:
+        pass
+    for tool in ("zstd", "unzstd"):
+        exe = shutil.which(tool)
+        if not exe:
+            continue
+        result = subprocess.run([exe, "-d", "-c"], input=body,
+                                stdout=subprocess.PIPE,
+                                stderr=subprocess.DEVNULL, timeout=30)
+        if result.returncode == 0:
+            return result.stdout
+    raise RuntimeError("Cannot decompress data.tar.zst; install zstd")
+
+
+def extract_ipk(package, stage):
+    """Unpack an IPK's data.tar.* into stage, bypassing opkg arch checks."""
+    stage = Path(stage)
+    for name, body in _ar_members(Path(package).read_bytes()):
+        if not name.startswith("data.tar"):
+            continue
+        if name.endswith(".gz"):
+            mode = "r:gz"
+        elif name.endswith(".xz"):
+            mode = "r:xz"
+        elif name.endswith(".bz2"):
+            mode = "r:bz2"
+        elif name.endswith(".zst"):
+            mode = "r:"
+            body = _zstd_decompress(body)
+        elif name.endswith(".tar"):
+            mode = "r:"
+        else:
+            continue
+        with tarfile.open(fileobj=io.BytesIO(body), mode=mode) as tar:
+            try:
+                tar.extractall(stage, filter="data")
+            except TypeError:
+                tar.extractall(stage)
+        return
+    raise RuntimeError("astra-sm package has no data.tar")
+
+
 def feed_binaries(tmp):
     # Stage the image's own package: a normal install can replace the user's
     # config, start port 9999 and register an unwanted second boot service.
@@ -72,7 +134,10 @@ def feed_binaries(tmp):
     if len(packages) != 1:
         raise RuntimeError("Missing or ambiguous astra-sm package")
     if tool == "opkg":
-        run([tool, "--offline-root", str(stage), "--nodeps", "install", str(packages[0])])
+        # opkg --offline-root refuses packages whose arch is not listed in
+        # the empty root, which broke every 32-bit receiver. Unpack the ar
+        # archive ourselves; the image feed already matched the arch.
+        extract_ipk(packages[0], stage)
     else:
         run(["dpkg-deb", "-x", str(packages[0]), str(stage)])
     return stage
@@ -102,13 +167,13 @@ def dependencies(path):
     return missing
 
 
-def prepare(tmp, names, arch):
+def prepare(tmp, names, arch, stage_cache=None):
+    stage_cache = {} if stage_cache is None else stage_cache
     private = BUNDLE / "lib/abertisscanner"
     sources = {INIT: DATA / "arm64/astra-sm",
                HELPER: private / "scripts/abertis" if arch == "arm64" else DATA / arch / "abertis"}
     if arch == "arm64":
         sources.update({ASTRA: private / "astra", DECAP: DATA / "arm64/t2mi_decap"})
-    stage = None
     for name in names:
         dest = tmp / Path(name).name
         if name == CONF:
@@ -122,10 +187,12 @@ def prepare(tmp, names, arch):
             options.append(DATA / "arm64" / (dest.name + ".openssl3"))
         if name in (ASTRA, DECAP):
             options.append(None)
+        missing = set()
         for source in options:
             if source is None:
-                stage = stage or feed_binaries(tmp)
-                source = stage / name
+                if "stage" not in stage_cache:
+                    stage_cache["stage"] = feed_binaries(tmp)
+                source = stage_cache["stage"] / name
             check_elf(source, arch)
             shutil.copyfile(source, dest)
             dest.chmod(0o755)
@@ -149,9 +216,17 @@ def publish(source, target, mode):
             temp.unlink()
 
 
+class InstallResult(list):
+    """Installed file names, with non-fatal per-file warnings attached."""
+
+    def __init__(self, installed=(), warnings=()):
+        super().__init__(installed)
+        self.warnings = list(warnings)
+
+
 def install():
     if astracore.scan_active():
-        return []
+        return InstallResult()
     names = []
     for name in FILES:
         path = ROOT / name
@@ -160,21 +235,33 @@ def install():
         elif not path.is_file() or not os.access(path, os.R_OK if name == CONF else os.X_OK):
             raise RuntimeError("Unusable existing file: " + str(path))
     if not names:
-        return []
+        return InstallResult()
     arch = architecture()
     for name in (ASTRA, DECAP, HELPER):
         if name not in names:
             with (ROOT / name).open("rb") as existing:
                 if existing.read(2) != b"#!":
                     check_elf(ROOT / name, arch)
+    installed, warnings = [], []
     with tempfile.TemporaryDirectory() as folder:
         tmp = Path(folder)
-        prepare(tmp, names, arch)
-        if astracore.scan_active():
-            return []
+        cache = {}
         for name in names:
-            publish(tmp / Path(name).name, ROOT / name, 0o644 if name == CONF else 0o755)
-    return names
+            try:
+                prepare(tmp, [name], arch, cache)
+                if astracore.scan_active():
+                    return InstallResult(installed, warnings)
+                publish(tmp / Path(name).name, ROOT / name,
+                        0o644 if name == CONF else 0o755)
+                installed.append(name)
+            except Exception as exc:
+                warnings.append("%s: %s" % (name, exc))
+                try:
+                    with open("/tmp/abertisscanner.log", "a", encoding="utf-8") as log:
+                        log.write("Astra-SM %s failed: %s\n" % (name, exc))
+                except OSError:
+                    pass
+    return InstallResult(installed, warnings)
 
 
 def locked_install():
@@ -198,24 +285,36 @@ def on_open(screen):
     timer = eTimer()
 
     def done():
-        if worker.status in ("idle", "running"):
-            return
-        timer.stop()
-        if worker.error:
-            message = "Astra-SM: " + worker.error
-        elif worker.result:
-            message = "Astra-SM installed: " + ", ".join(worker.result)
-        else:
-            return
         try:
-            with open(config.LOG, "a", encoding="utf-8") as log:
-                log.write(message + "\n")
-        except OSError:
-            print(message)
-        if screen.execing:
-            screen.session.open(MessageBox, message,
-                                MessageBox.TYPE_ERROR if worker.error else MessageBox.TYPE_INFO,
-                                timeout=8)
+            if worker.status in ("idle", "running"):
+                return
+            timer.stop()
+            result = worker.result or InstallResult()
+            installed = list(result)
+            warnings = list(getattr(result, "warnings", []))
+            if worker.error:
+                message = ("Astra-SM: %s\nInstall manually: opkg install astra-sm"
+                           % worker.error)
+            elif warnings:
+                message = ("Astra-SM partial: %s\nIf TV channels are missing, "
+                           "install astra-sm manually: opkg install astra-sm"
+                           % "; ".join(warnings))
+            elif installed:
+                message = "Astra-SM installed: " + ", ".join(installed)
+            else:
+                return
+            try:
+                with open(config.LOG, "a", encoding="utf-8") as log:
+                    log.write(message.replace("\n", " ") + "\n")
+            except OSError:
+                print(message)
+            if getattr(screen, "execing", True):
+                screen.session.open(
+                    MessageBox, message,
+                    MessageBox.TYPE_ERROR if (worker.error or warnings) else MessageBox.TYPE_INFO,
+                    timeout=20 if (worker.error or warnings) else 8)
+        except Exception as exc:
+            print("[Abertis] Astra-SM message failed:", exc)
 
     timer.callback.append(done)
     screen.onClose.append(timer.stop)

@@ -34,6 +34,7 @@ class ExtractResult:
     feeds_failed: list = field(default_factory=list)
     errors: list = field(default_factory=list)
     feeds: list = field(default_factory=list)
+    blocked: str = ""
 
 
 def _log(message):
@@ -79,8 +80,11 @@ def _make_feed(tp, parsed, pid, name, cw_by_sid, fallback):
     key = None
     if cw_by_sid and sid in cw_by_sid:
         key = cw_by_sid[sid]
+    alt_key = None
     if not key and fb.get("key"):
         key = fb["key"]
+    elif key and fb.get("key") and fb["key"].upper() != key.upper():
+        alt_key = fb["key"]
     t2mi = bool(fb.get("t2mi")) or (tp is not None and tp.kind == "t2mi")
     return Feed(
         pid=int(pid),
@@ -91,6 +95,7 @@ def _make_feed(tp, parsed, pid, name, cw_by_sid, fallback):
         data_pid=int(pid),
         pmt_pid=fb.get("pmt_pid"),
         key=key,
+        alt_key=alt_key,
         t2mi=t2mi,
         plp=fb.get("plp") if fb.get("plp") is not None else (0 if t2mi else None),
         pnr=fb.get("pnr") if fb.get("pnr") is not None else (0 if t2mi else None),
@@ -256,6 +261,13 @@ def _feed_limits(feed, deadline, max_bytes):
     return deadline, max_bytes
 
 
+def _astra_missing():
+    for path in (config.ASTRA_BIN, config.ABERTIS_TOOL):
+        if not path or not os.path.isfile(path) or not os.access(path, os.X_OK):
+            return path
+    return None
+
+
 def extract_feeds(feeds, lamedb=config.LAMEDB, manifest=config.MANIFEST,
                   conf=config.SCAN_CONF, port=config.ASTRA_PORT,
                   timeout=5.0, settle=1.0, astra_bin=config.ASTRA_BIN,
@@ -267,6 +279,14 @@ def extract_feeds(feeds, lamedb=config.LAMEDB, manifest=config.MANIFEST,
     result = ExtractResult(feeds=list(feeds))
     if not feeds:
         return result
+    if astra is astra_mod:
+        missing = _astra_missing()
+        if missing:
+            result.blocked = "Astra-SM missing"
+            result.feeds_failed = [feed.pid for feed in feeds]
+            result.errors.append("Astra-SM missing: %s" % missing)
+            _log("extract: Astra-SM missing (%s); install astra-sm" % missing)
+            return result
     stop_image = getattr(astra, "stop_image", None)
     if stop_image is not None:
         try:
@@ -445,6 +465,24 @@ def extract_feeds(feeds, lamedb=config.LAMEDB, manifest=config.MANIFEST,
                 _log("feed %d: plain fallback no named services%s" % (
                     feed.pid,
                     " (%s)" % error if error is not None else ""))
+
+    # A user's SoftCam key can belong to another service with the same SID.
+    # Retry failed carriers once with the catalogue key before giving up.
+    key_retry = [(replace(feed, key=feed.alt_key, use_biss=True), True)
+                 for feed, _mode in initial
+                 if feed.pid not in chosen and getattr(feed, "alt_key", None)]
+    if key_retry and not (cancel_event and cancel_event.is_set()):
+        _log("extract: key fallback for %s" % ",".join(
+            str(feed.pid) for feed, _ in key_retry))
+        for pid, (working, parsed, error) in _run_batch(
+                key_retry, deadline).items():
+            good = _named(parsed)
+            if good:
+                chosen[pid] = (working, good)
+                _log("feed %d: fallback key detected %d named services" % (
+                    pid, len(good)))
+            else:
+                errors[pid] = error
 
     # At 24 Mbit/s 2 MB covers <0.7 s. A late SDT can be missed even
     # when another PID on this mux succeeded. Retry only missing inputs.

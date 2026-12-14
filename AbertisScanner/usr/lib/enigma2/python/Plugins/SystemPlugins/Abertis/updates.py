@@ -2,11 +2,19 @@
 import os
 import tempfile
 
-from . import config
+from . import config, e2
 
 DAILY = 24 * 3600
 RETRY = 15 * 60
 current = None
+
+
+def _start_later(timer, seconds):
+    start = getattr(timer, "startLongTimer", None)
+    if start is not None:
+        start(seconds)
+    else:
+        timer.start(int(seconds * 1000), False)
 
 
 def enabled():
@@ -21,7 +29,7 @@ def toggle():
     else:
         os.unlink(marker)
         if current and not current.stage:
-            current.timer.startLongTimer(60)
+            _start_later(current.timer, 60)
 
 
 def session_start(reason, session=None, **kwargs):
@@ -33,7 +41,7 @@ def session_start(reason, session=None, **kwargs):
         from Components.Console import Console
         from enigma import eTimer
         current = Updater(session, eTimer(), Console())
-        current.timer.startLongTimer(60)
+        _start_later(current.timer, 60)
 
 
 class Updater:
@@ -55,7 +63,7 @@ class Updater:
     def busy(self):
         return (not self.session or (self.manual is None and (self.opened or not enabled()))
                 or os.path.exists(config.SCAN_LOCK)
-                or bool(self.session.nav.getRecordings()))
+                or e2.is_recording(self.session.nav))
 
     def finish(self, delay, result):
         if self.stage:
@@ -63,7 +71,7 @@ class Updater:
             self.stage = None
         self.installing = False
         if self.session and enabled():
-            self.timer.startLongTimer(delay)
+            _start_later(self.timer, delay)
         callback, self.manual = self.manual, None
         if callback:
             callback(result)

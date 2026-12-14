@@ -259,6 +259,37 @@ class TestExtractTp(unittest.TestCase):
         self.assertEqual(keys.parse_keys_by_sid(generic, mapping), {1002: "3333333333333333"})
         self.assertEqual(keys.parse_keys_by_sid(other, {}), {1002: "1111111111111111"})
 
+    def test_missing_astra_blocks_extraction_with_reason(self):
+        from unittest.mock import patch
+        feed = tpdata.Feed(701, 1701, 60007, 0, 0xce4b104, 701)
+        with tempfile.TemporaryDirectory() as folder, \
+                patch.object(builder.config, "ASTRA_BIN", folder + "/astra"), \
+                patch.object(builder.config, "ABERTIS_TOOL", folder + "/abertis"):
+            result = builder.extract_feeds(
+                [feed], lamedb=self.lamedb, manifest=self.manifest, conf=self.conf)
+        self.assertEqual(result.blocked, "Astra-SM missing")
+        self.assertEqual(result.feeds_failed, [701])
+        self.assertFalse(self.astra.started)
+
+    def test_fallback_key_retry_after_local_key_fails(self):
+        class KeyParser(FakeParser):
+            def __init__(self):
+                self.calls = 0
+            def parse_url(self, url, timeout=None, deadline=None, max_bytes=None):
+                self.calls += 1
+                if self.calls < 3:
+                    return []
+                return super().parse_url(url)
+        feed = tpdata.Feed(701, 1701, 60007, 0, 0xce4b104, 701,
+                           key="1111111111111111", alt_key="2222222222222222")
+        args = self._kwargs()
+        parser_fake = KeyParser()
+        args["parser"] = parser_fake
+        result = builder.extract_feeds([feed], **args)
+        self.assertEqual(result.feeds_ok, [701])
+        self.assertEqual(result.ok_feeds[0].key, "2222222222222222")
+        self.assertEqual(parser_fake.calls, 3)
+
     def test_retry_failed_sibling_without_repeating_good_feed(self):
         from collections import Counter
         calls = Counter()
