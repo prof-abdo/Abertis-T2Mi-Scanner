@@ -456,6 +456,52 @@ class TestExtractTp(unittest.TestCase):
             text = f.read()
         self.assertEqual(text.count("#SERVICE 1:0:"), 1)
 
+    def test_batch_size_is_two_on_32bit_receivers(self):
+        from unittest.mock import patch
+        with patch.object(builder.sys, "maxsize", 2147483647):
+            self.assertEqual(builder._batch_size(), 2)
+            self.assertEqual(builder._batch_size(retry=True), 2)
+        with patch.object(builder.sys, "maxsize", 9223372036854775807):
+            self.assertEqual(builder._batch_size(), 4)
+            self.assertEqual(builder._batch_size(retry=True), 2)
+
+    def test_ffprobe_is_serialized_and_skipped_when_memory_is_low(self):
+        import threading
+        import time as _time
+        from unittest.mock import patch
+        from Abertis import parser as parser_mod
+
+        with patch.object(parser_mod, "_mem_available_kb", return_value=32 * 1024), \
+                patch.object(parser_mod.subprocess, "run", side_effect=AssertionError):
+            self.assertEqual(parser_mod._video_info(b"sample"), {})
+
+        active = []
+        max_active = [0]
+        guard = threading.Lock()
+
+        class Result:
+            returncode = 0
+            stdout = b'{"streams": []}'
+
+        def fake_run(*args, **kwargs):
+            with guard:
+                active.append(1)
+                max_active[0] = max(max_active[0], len(active))
+            _time.sleep(0.05)
+            with guard:
+                active.pop()
+            return Result()
+
+        with patch.object(parser_mod, "_mem_available_kb", return_value=512 * 1024), \
+                patch.object(parser_mod.subprocess, "run", side_effect=fake_run):
+            threads = [threading.Thread(target=parser_mod._video_info, args=(b"x",))
+                       for _ in range(3)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+        self.assertEqual(max_active[0], 1)
+
     def test_measured_video_overrides_name_and_markers_optional(self):
         from Abertis import bouquet
         from unittest.mock import patch

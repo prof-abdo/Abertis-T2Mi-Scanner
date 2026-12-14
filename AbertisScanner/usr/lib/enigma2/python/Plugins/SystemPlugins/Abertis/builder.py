@@ -11,6 +11,7 @@ services delivered directly by an OE-A T2-MI/MIS scan are passed through.
 
 import os
 import re
+import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field, replace
@@ -254,6 +255,13 @@ T2MI_MIN_DEADLINE = 9.0
 T2MI_SETTLE = 5.0
 
 
+def _batch_size(retry=False):
+    # Keep two simultaneous streamserver inputs on 32-bit receivers: they
+    # have less RAM/CPU headroom (e.g. 1 GB SF4008 with reserved vmalloc)
+    # and a reboot during the second TP was traced to heavy parallel work.
+    return 2 if retry or sys.maxsize < 2**32 else 4
+
+
 def _feed_limits(feed, deadline, max_bytes):
     if getattr(feed, "t2mi", False):
         return (max(deadline, T2MI_MIN_DEADLINE),
@@ -353,10 +361,10 @@ def extract_feeds(feeds, lamedb=config.LAMEDB, manifest=config.MANIFEST,
         for group in groups.values():
             # The streamserver accepts a limited number of concurrent
             # service streams (8 simultaneous inputs failed live, 4 is
-            # safe).  Each chunk keeps the proven per-feed
-            # "#biss on input, then pipe" chain, one astra start for up
-            # to 4 feeds.
-            size = 2 if retry else 4
+            # safe on 64-bit; 2 on 32-bit to leave memory/CPU headroom).
+            # Each chunk keeps the proven per-feed "#biss on input, then
+            # pipe" chain, one astra start per chunk.
+            size = _batch_size(retry)
             for start in range(0, len(group), size):
                 if cancel_event is not None and cancel_event.is_set():
                     return results

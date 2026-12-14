@@ -82,8 +82,12 @@ with **Green** or manage transponders with **Blue**.
 
 Under **MENU → Scan & bouquets**, leave **Deep scan** off for fast discovery
 or enable it for fresh tuning and longer captures. The scanner uses `ffprobe`
-when available to read dimensions from captured video. If the sample has no
-usable dimensions, it uses DVB signalling and the channel name.
+when available to read dimensions from captured video. The probe is
+serialized and skipped automatically when available memory is low (for
+example on 1 GB 32-bit ARM receivers), so scanning stays stable; in that case
+it uses DVB signalling, codecs and the channel name instead. If the sample has
+no usable dimensions, it also falls back to DVB signalling and the channel
+name.
 
 **Markers** groups channels by UHD / 4K, HD, SD and Radio. Empty groups are
 skipped. **TV A–Z** sorts TV alphabetically before radio and disables markers.

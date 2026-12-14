@@ -3,6 +3,7 @@
 
 import json
 import subprocess
+import threading
 import time
 import urllib.request
 from dataclasses import dataclass, replace
@@ -14,6 +15,24 @@ VIDEO_CODECS = {0x01: "MPEG1", 0x02: "MPEG2", 0x10: "MPEG4",
                 0x1B: "H264", 0x24: "HEVC", 0x81: "VIDEO"}
 AUDIO_CODECS = {0x03: "MPEG", 0x04: "MPEG", 0x0F: "AAC",
                 0x11: "AAC", 0x1C: "AC3"}
+
+# Four concurrent ffprobe processes on a whole MPTS overload memory on
+# 1 GB ARM receivers (e.g. Octagon SF4008 / OpenATV, where the kernel
+# reserves a large vmalloc area).  Serialize the probe and skip it when
+# free memory is too low; SDT/PMT/name/codec classification stays valid.
+_FFPROBE_LOCK = threading.Lock()
+FFPROBE_MIN_AVAILABLE_KB = 128 * 1024
+
+
+def _mem_available_kb():
+    try:
+        with open("/proc/meminfo", "r", encoding="ascii", errors="ignore") as f:
+            for line in f:
+                if line.startswith("MemAvailable:"):
+                    return int(line.split()[1])
+    except (OSError, ValueError, IndexError):
+        pass
+    return None
 
 
 @dataclass(frozen=True)
@@ -36,11 +55,15 @@ class Service:
 
 
 def _video_info(data):
-    probe = subprocess.run(
-        ["/usr/bin/ffprobe", "-v", "quiet", "-f", "mpegts",
-         "-select_streams", "v", "-show_entries", "stream=id,width,height,field_order",
-         "-of", "json", "pipe:0"], input=data, stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL, timeout=4, check=True)
+    with _FFPROBE_LOCK:
+        available = _mem_available_kb()
+        if available is not None and available < FFPROBE_MIN_AVAILABLE_KB:
+            return {}
+        probe = subprocess.run(
+            ["/usr/bin/ffprobe", "-v", "quiet", "-f", "mpegts",
+             "-select_streams", "v", "-show_entries", "stream=id,width,height,field_order",
+             "-of", "json", "pipe:0"], input=data, stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL, timeout=4, check=True)
     result = {}
     for item in json.loads(probe.stdout).get("streams", []):
         if item.get("width") and item.get("height") and item.get("id"):
