@@ -11,9 +11,14 @@ DAEMON=/usr/lib/abertisscanner/astra
 CONF=/etc/abertisscanner/astra.conf
 PIDFILE=/var/run/astra-abertisscanner.pid
 LOGFILE=/tmp/astra-abertisscanner.log
-if python3 -c 'import sys; sys.exit(sys.maxsize > 2**32)' ||
+if [ -x /usr/lib/abertisscanner/arm/astra ] &&
+   python3 -c 'import sys, platform; m = platform.machine().lower(); sys.exit(0 if sys.maxsize < 2**32 and (m.startswith("arm") or m in ("aarch64", "arm64")) else 1)'; then
+    DAEMON=/usr/lib/abertisscanner/arm/astra
+    export LD_LIBRARY_PATH=/usr/lib/abertisscanner/arm:$LD_LIBRARY_PATH
+elif python3 -c 'import sys; sys.exit(sys.maxsize > 2**32)' ||
    { [ ! -f /lib/libcrypto.so.1.0.2 ] && [ ! -f /usr/lib/libcrypto.so.1.0.2 ]; }; then
     DAEMON=/usr/bin/astra
+    export LD_LIBRARY_PATH=/usr/lib/abertisscanner:$LD_LIBRARY_PATH
 else
     export LD_LIBRARY_PATH=/usr/lib/abertisscanner:$LD_LIBRARY_PATH
 fi

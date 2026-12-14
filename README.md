@@ -20,9 +20,12 @@ wget -qO- https://raw.githubusercontent.com/prof-abdo/Abertis-T2Mi-Scanner/main/
 ```
 
 Restart the GUI, then open **Plugins → Abertis / T2Mi Scanner**.
-Keep the receiver online during first launch. The scanner checks for five
-system Astra files, installs missing components and preserves existing files.
-Playback uses its own configuration on port 9997.
+Playback uses its own configuration on port 9997. 32-bit ARM receivers
+(OpenATV / OE-A 8.x, including Vu+ Zero 4K, Zgemma H9S and Vu+ Uno SE) use
+the complete Astra SM runtime bundled inside the plugin, with BISS and T2-MI
+support and its private libraries; no image feed package is needed. On other
+architectures the scanner checks for five system Astra files, installs
+missing components and preserves existing files.
 
 ### Manual IPK
 
@@ -42,10 +45,15 @@ a local-extension installer can also install the same file from
 ### Missing TV channels (Astra-SM)
 
 If a scan returns only native radio stations, check
-`/tmp/abertisscanner.log` for `Astra-SM missing`. The scanner now unpacks
-the image's `astra-sm` package directly and installs the Abertis helper even
-when the package manager rejects the offline architecture. On 32-bit images
-you can also run `opkg install astra-sm` and restart the GUI.
+`/tmp/abertisscanner.log` for `Astra-SM missing` or `no named services`.
+OpenATV's 32-bit `astra-sm` feed build is an old Astra SM 0.2 package without
+BISS decryption, so on 32-bit ARM the scanner now uses its own bundled
+Astra SM runtime (including OpenSSL, libdvbcsa and libaio) from
+`/usr/lib/abertisscanner/arm/`. Do not replace it with `opkg install
+astra-sm`; restart the GUI after updating and run a normal scan. On other
+architectures the scanner still unpacks the image's `astra-sm` package
+directly and installs the Abertis helper even when the package manager
+rejects the offline architecture.
 
 ### No OSCam required
 
@@ -92,8 +100,10 @@ OpenATV's `FrontendInfo.getAGC` curve, not measured RF strength. It is only
 shown with a tuner lock and usable SNR when the frontend does not provide
 usable AGC (including the small counts returned by Si2166D/Si2169D).
 
-Tested on Dreambox Two (ARM64) with OpenATV 8.1 beta. ARM and MIPS
-receivers require compatible binaries in the image's `astra-sm` feed.
+Tested on Dreambox Two (ARM64) with OpenATV 8.1 beta and by community
+testers on 32-bit ARM images. The bundled 32-bit ARM runtime requires glibc
+2.33 or newer (OpenATV 8.x and current OE-A images). MIPS receivers use the
+compatible binaries in the image's `astra-sm` feed.
 
 ## Author
 
@@ -106,4 +116,6 @@ Run `python -m unittest discover -s tests` to test the scanner.
 Build with `python build_ipk.py`. To refresh the pinned runtime
 assets from CiefpSettingsT2miAbertis, run `python tools/fetch_ciefp_astra.py`.
 The archive URL, revision and checksums are recorded in
-`AbertisScanner/usr/share/abertisscanner/astra-sm/SOURCE.json`.
+`AbertisScanner/usr/share/abertisscanner/astra-sm/SOURCE.json`. The bundled
+32-bit ARM runtime packages and checksums are recorded in
+`AbertisScanner/usr/share/abertisscanner/astra-sm/OPENVISION-ARM.json`.

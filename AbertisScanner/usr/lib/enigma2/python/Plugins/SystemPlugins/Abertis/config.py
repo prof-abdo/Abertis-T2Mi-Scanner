@@ -7,6 +7,7 @@ are identical to the original. Playback always uses a private configuration
 and port, even when the receiver needs the image's native executable.
 """
 import os
+import platform
 import sys
 
 PLUGIN_NAME = "Abertis"
@@ -28,10 +29,18 @@ ASTRA_PID = "/var/run/astra-abertisscanner.pid"
 ASTRA_LOG = "/tmp/astra-abertisscanner.log"
 ASTRA_BIN = "/usr/lib/abertisscanner/astra"
 ABERTIS_TOOL = "/usr/lib/abertisscanner/scripts/abertis"
-if sys.maxsize < 2**32 or (sys.platform == "linux" and not any(
+_MACHINE = platform.machine().lower()
+_ARM32 = (sys.maxsize < 2**32 and
+          (_MACHINE.startswith("arm") or _MACHINE in ("aarch64", "arm64")))
+if _ARM32:
+    # 32-bit ARM uses the complete bundled runtime (BISS/T2-MI enabled);
+    # OpenATV's astra-sm feed is an old build without BISS decryption.
+    ASTRA_BIN = "/usr/lib/abertisscanner/arm/astra"
+    ABERTIS_TOOL = "/usr/lib/abertisscanner/arm/abertis"
+elif sys.maxsize < 2**32 or (sys.platform == "linux" and not any(
         os.path.isfile(d + "/libcrypto.so.1.0.2") for d in ("/lib", "/usr/lib"))):
     ASTRA_BIN = "/usr/bin/astra"
-if sys.maxsize < 2**32:
+if sys.maxsize < 2**32 and not _ARM32:
     ABERTIS_TOOL = "/etc/astra/scripts/abertis"
 ASTRA_PORT = 9997
 SCAN_LOCK = "/tmp/abertisscanner.scan.lock"

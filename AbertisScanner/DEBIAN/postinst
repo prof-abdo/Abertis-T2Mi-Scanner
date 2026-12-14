@@ -2,6 +2,8 @@
 set -e
 
 chmod 755 /usr/lib/abertisscanner/astra /usr/lib/abertisscanner/scripts/abertis 2>/dev/null || true
+chmod 755 /usr/lib/abertisscanner/arm/astra /usr/lib/abertisscanner/arm/t2mi_decap /usr/lib/abertisscanner/arm/abertis 2>/dev/null || true
+chmod 644 /usr/lib/abertisscanner/arm/libcrypto.so.1.1 /usr/lib/abertisscanner/arm/libdvbcsa.so.1 /usr/lib/abertisscanner/arm/libaio.so.1 2>/dev/null || true
 mkdir -p /etc/abertisscanner /etc/enigma2 /var/run
 chmod 755 /etc/init.d/astra-abertisscanner 2>/dev/null || true
 

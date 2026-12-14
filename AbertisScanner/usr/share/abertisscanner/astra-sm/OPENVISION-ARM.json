@@ -1,0 +1,20 @@
+{
+  "component": "Astra SM 0.2 (OpenVisionE2/astra-sm 0.2+git1957+44bcd28-r0) for ARM hard-float",
+  "feed": "https://openvision.yacp.net/feeds/openvision-dev/cortexa15hf-neon-vfpv4/",
+  "architecture": "cortexa15hf-neon-vfpv4 (ELF32 ARM hard-float)",
+  "packages": {
+    "astra-sm_0.2+git1957+44bcd28-r0_cortexa15hf-neon-vfpv4.ipk": "d93464a6ab958fe3e4718aebc955a75869f582a8517f676d21c1d9c97cf586a6",
+    "libcrypto1.1_1.1.1k-r0_cortexa15hf-neon-vfpv4.ipk": "586493b6b5e90a696406a598917151c255c5d01232a0750eb4f051f2fc06ded5",
+    "libdvbcsa1_1.1.0-r0_cortexa15hf-neon-vfpv4.ipk": "435a59eb5e04cbc20d29004b745b14c101aae99ad273942643cb4f5d141794fe",
+    "libaio1_0.3.112-r0_cortexa15hf-neon-vfpv4.ipk": "61978098a26aad57c936ecf03242e58e856572e0ce028787749361c95ffd8bb7"
+  },
+  "files": {
+    "astra": "9ed06a009e8432aa181fd314e4697fbe41d099146a4ef6f9b67f06bfc469b8ce",
+    "t2mi_decap": "7592438696f78bb92f4639454fad26b6d454a8d6ef56f09c3eddfca0d4765ee5",
+    "abertis": "f789a8b059c48c3c073478261380d7989f2887ac70228335e9c8495d0a7dfe5f",
+    "libcrypto.so.1.1": "87b3648a59b74ccdc2b7789c3b2b61b218d8dea3e65d8871d61055c70e4eb409",
+    "libdvbcsa.so.1": "258136116c8b0ebdde61e5fb0b7eaa03bead9acb8444b0434675cabcb25846b7",
+    "libaio.so.1": "50042750ca99e5fe49dd6e833a3b4a0c56e87d4f58970ed4f5e6ac513c732782"
+  },
+  "notes": "Private 32-bit ARM runtime bundled with the scanner so BISS and T2-MI decapsulation do not depend on the image astra-sm feed. The abertis helper is copied from the pinned Ciefp source."
+}

@@ -253,8 +253,17 @@ def start(bin_path, conf_path, pidfile, log):
         return 0
     try:
         env = dict(os.environ)
-        lib_path = os.path.dirname(bin_path)
-        env["LD_LIBRARY_PATH"] = lib_path + ":" + env.get("LD_LIBRARY_PATH", "")
+        # The 32-bit ARM runtime keeps its private OpenSSL/libdvbcsa/libaio
+        # next to the astra binary; the arm64 OpenSSL3 fallback keeps its
+        # libcrypto.so.3 in /usr/lib/abertisscanner.
+        lib_paths = [os.path.dirname(bin_path)]
+        private = "/usr/lib/abertisscanner"
+        if bin_path.startswith("/usr/bin/") and os.path.isdir(private):
+            lib_paths.append(private)
+        old_libs = env.get("LD_LIBRARY_PATH", "")
+        if old_libs:
+            lib_paths.append(old_libs)
+        env["LD_LIBRARY_PATH"] = ":".join(lib_paths)
         subprocess.Popen(
             [bin_path, "--pid", pidfile, "--log", log, conf_path],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,

@@ -104,7 +104,7 @@ class TestInstall(unittest.TestCase):
         init.parent.mkdir(parents=True)
         init.write_text("existing init")
         init.chmod(0o755)
-        for arch in ("arm", "mips"):
+        for arch in ("mips",):
             helper = self.data / arch / "abertis"
             stage = self.root / ("package-" + arch)
             (stage / "usr/bin").mkdir(parents=True)
@@ -118,11 +118,45 @@ class TestInstall(unittest.TestCase):
                 for binary in (setup.ASTRA, setup.DECAP, setup.HELPER):
                     (self.root / binary).unlink()
 
-    def test_32bit_playback_uses_native_tools_with_private_config(self):
+    def test_arm32_uses_bundled_runtime_with_private_libs(self):
         import runpy
         with patch.object(sys, "maxsize", 2147483647), \
                 patch("platform.machine", return_value="armv7l"):
             cfg = runpy.run_path(setup.config.__file__)
+        self.assertEqual(cfg["ASTRA_BIN"], "/usr/lib/abertisscanner/arm/astra")
+        self.assertEqual(cfg["ABERTIS_TOOL"], "/usr/lib/abertisscanner/arm/abertis")
+        self.assertEqual(cfg["ASTRA_PORT"], 9997)
+
+    def test_mips32_keeps_image_tools_and_private_config(self):
+        import runpy
+        with patch.object(sys, "maxsize", 2147483647), \
+                patch("platform.machine", return_value="mips"):
+            cfg = runpy.run_path(setup.config.__file__)
         self.assertEqual(cfg["ASTRA_BIN"], "/usr/bin/astra")
         self.assertEqual(cfg["ABERTIS_TOOL"], "/etc/astra/scripts/abertis")
         self.assertEqual(cfg["ASTRA_PORT"], 9997)
+
+    def test_arm32_bundle_skips_feed_provisioning(self):
+        with patch.object(setup, "architecture", return_value="arm"), \
+                patch.object(setup, "feed_binaries", side_effect=AssertionError):
+            result = setup.install()
+        self.assertFalse(result)
+        self.assertFalse(result.warnings)
+        self.assertFalse(list(self.root.iterdir()))
+
+    def test_arm64_keeps_private_runtime_paths(self):
+        import runpy
+        with patch.object(sys, "maxsize", 9223372036854775807), \
+                patch("platform.machine", return_value="aarch64"), \
+                patch.object(setup.config.os.path, "isfile", return_value=True):
+            cfg = runpy.run_path(setup.config.__file__)
+        self.assertEqual(cfg["ASTRA_BIN"], "/usr/lib/abertisscanner/astra")
+        self.assertEqual(cfg["ABERTIS_TOOL"],
+                         "/usr/lib/abertisscanner/scripts/abertis")
+
+    def test_bundled_arm_runtime_is_valid_armhf_elf(self):
+        base = setup.BUNDLE / setup.ARM_RUNTIME
+        for name in setup.ARM_RUNTIME_FILES:
+            path = base / name
+            self.assertTrue(path.is_file(), name)
+            setup.check_elf(path, "arm")

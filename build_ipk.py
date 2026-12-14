@@ -2,9 +2,9 @@
 """Build enigma2-plugin-systemplugins-abertisscanner_<version>_all.ipk.
 
 The package owns only the plugin (SystemPlugins/Abertis, same layout as the
-DreamOS original), the private astra used on OpenATV and the scanner data
-files.  It never ships or overwrites /etc/astra, /usr/bin/astra or a Ciefp
-bouquet.
+DreamOS original), the private astra runtimes (arm64 and armhf) used on
+OpenATV and the scanner data files.  It never ships or overwrites
+/etc/astra, /usr/bin/astra or a Ciefp bouquet at package-install time.
 """
 
 import argparse
@@ -46,6 +46,21 @@ def gather_entries():
          os.path.join(PKG, "usr", "lib", "abertisscanner", "scripts", "abertis"), 0o755),
         ("usr/lib/abertisscanner/libcrypto.so.3",
          os.path.join(PKG, "usr", "lib", "abertisscanner", "libcrypto.so.3"), 0o644),
+        ("usr/lib/abertisscanner/arm/astra",
+         os.path.join(PKG, "usr", "lib", "abertisscanner", "arm", "astra"), 0o755),
+        ("usr/lib/abertisscanner/arm/t2mi_decap",
+         os.path.join(PKG, "usr", "lib", "abertisscanner", "arm", "t2mi_decap"), 0o755),
+        ("usr/lib/abertisscanner/arm/abertis",
+         os.path.join(PKG, "usr", "lib", "abertisscanner", "arm", "abertis"), 0o755),
+        ("usr/lib/abertisscanner/arm/libcrypto.so.1.1",
+         os.path.join(PKG, "usr", "lib", "abertisscanner", "arm", "libcrypto.so.1.1"), 0o644),
+        ("usr/lib/abertisscanner/arm/libdvbcsa.so.1",
+         os.path.join(PKG, "usr", "lib", "abertisscanner", "arm", "libdvbcsa.so.1"), 0o644),
+        ("usr/lib/abertisscanner/arm/libaio.so.1",
+         os.path.join(PKG, "usr", "lib", "abertisscanner", "arm", "libaio.so.1"), 0o644),
+        ("usr/share/abertisscanner/astra-sm/OPENVISION-ARM.json",
+         os.path.join(PKG, "usr", "share", "abertisscanner", "astra-sm",
+                      "OPENVISION-ARM.json"), 0o644),
         ("etc/init.d/astra-abertisscanner",
          os.path.join(PKG, "etc", "init.d", "astra-abertisscanner"), 0o755),
         ("etc/sysctl.d/99-abertis-auto.conf",

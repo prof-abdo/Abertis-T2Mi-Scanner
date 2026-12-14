@@ -167,6 +167,16 @@ def dependencies(path):
     return missing
 
 
+ARM_RUNTIME = "lib/abertisscanner/arm"
+ARM_RUNTIME_FILES = ("astra", "t2mi_decap", "abertis",
+                     "libcrypto.so.1.1", "libdvbcsa.so.1", "libaio.so.1")
+
+
+def _arm_bundle_ready():
+    return all((BUNDLE / ARM_RUNTIME / name).is_file()
+               for name in ARM_RUNTIME_FILES)
+
+
 def prepare(tmp, names, arch, stage_cache=None):
     stage_cache = {} if stage_cache is None else stage_cache
     private = BUNDLE / "lib/abertisscanner"
@@ -237,6 +247,11 @@ def install():
     if not names:
         return InstallResult()
     arch = architecture()
+    if arch == "arm" and _arm_bundle_ready():
+        # 32-bit ARM ships a complete private runtime (BISS/T2-MI) in the
+        # plugin itself.  The image astra-sm package is an old build without
+        # BISS decryption, so skip provisioning it instead of pulling it.
+        return InstallResult()
     for name in (ASTRA, DECAP, HELPER):
         if name not in names:
             with (ROOT / name).open("rb") as existing:
