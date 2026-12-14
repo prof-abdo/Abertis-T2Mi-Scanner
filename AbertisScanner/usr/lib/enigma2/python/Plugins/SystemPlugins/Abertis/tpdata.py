@@ -186,6 +186,10 @@ def ensure_data_files():
         pass
 
 
+# Shipped transponders retired by a catalog correction: (orb, kHz, pol).
+RETIRED = {(48, 12072000, "H")}
+
+
 def merge_defaults(live_path=None, default_path=None):
     """Add new shipped transponders once when the catalog version grows."""
     live_path = live_path or config.TP_JSON
@@ -197,6 +201,8 @@ def merge_defaults(live_path=None, default_path=None):
         return []
     if live_version >= default_version:
         return []
+    live = [tp for tp in live
+            if (tp.orb, int(tp.freq_khz), tp.pol) not in RETIRED]
     known = {(tp.orb, int(tp.freq_khz), tp.pol) for tp in live}
     added = [tp for tp in shipped
              if (tp.orb, int(tp.freq_khz), tp.pol) not in known]

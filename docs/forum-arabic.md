@@ -1,6 +1,6 @@
 [CENTER][SIZE=6][B]Abertis / T2Mi Scanner[/B][/SIZE]
 [SIZE=5]بلوجين عربي لبحث قنوات Abertis وT2-MI وMultistream على OpenATV[/SIZE]
-[SIZE=4]الإصدار 1.5.14 — بدون OSCam[/SIZE][/CENTER]
+[SIZE=4]الإصدار 1.5.15 — بدون OSCam[/SIZE][/CENTER]
 
 [B]السلام عليكم ورحمة الله وبركاته[/B]
 
@@ -106,11 +106,11 @@ https://github.com/prof-abdo/Abertis-T2Mi-Scanner/releases/latest
 [*]نفّذ الأمر مع تبديل اسم الملف حسب النسخة:
 [/LIST]
 
-[CODE]opkg install /tmp/enigma2-plugin-systemplugins-abertisscanner_1.5.14_all.ipk[/CODE]
+[CODE]opkg install /tmp/enigma2-plugin-systemplugins-abertisscanner_1.5.15_all.ipk[/CODE]
 
 إذا كان الملف على USB:
 
-[CODE]opkg install /media/usb/enigma2-plugin-systemplugins-abertisscanner_1.5.14_all.ipk[/CODE]
+[CODE]opkg install /media/usb/enigma2-plugin-systemplugins-abertisscanner_1.5.15_all.ipk[/CODE]
 
 [B]الطريقة 3 — من واجهة الصورة (حسب الصورة):[/B]
 
@@ -130,7 +130,7 @@ https://github.com/prof-abdo/Abertis-T2Mi-Scanner/releases/latest
 
 [B]التحقق من سلامة الملف (اختياري):[/B]
 
-[CODE]sha256sum /tmp/enigma2-plugin-systemplugins-abertisscanner_1.5.14_all.ipk[/CODE]
+[CODE]sha256sum /tmp/enigma2-plugin-systemplugins-abertisscanner_1.5.15_all.ipk[/CODE]
 
 قارن الناتج بالبصمة المعروضة في صفحة الإصدار.
 
@@ -302,6 +302,7 @@ https://github.com/prof-abdo/Abertis-T2Mi-Scanner/releases/latest
 
 [LIST]
 [*][B]1.5.9:[/B] واجهة عربية كاملة، تقرير بحث عربي مرتب، اختبار ترجمة آلي.
+[*][B]1.5.15:[/B] تصحيح تردد Megogo إلى 12073 H 30000 2/3 T2-MI PLP 0 (PID 4096) وحذف الإدخال الخاطئ 12072 تلقائياً.
 [*][B]1.5.14:[/B] إضافة تردد Astra 4A 12072 H 30000 (Megogo) ودعم الترددات العادية بنوع DVB-S/S2 مع دمج الترددات الجديدة تلقائياً مرة واحدة.
 [*][B]1.5.13:[/B] إصلاح تثبيت Astra-SM على الصور 32-bit و64-bit (استخراج IPK مباشرة)، وإظهار سبب واضح عند نقص ملفات Astra، واستقرار أكبر على OpenBH/OpenPLI.
 [*][B]1.5.11:[/B] تصنيف قنوات HDR ضمن قسم UHD / 4K.

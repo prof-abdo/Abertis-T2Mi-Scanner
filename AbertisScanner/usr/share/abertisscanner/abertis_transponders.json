@@ -1,5 +1,5 @@
 {
-  "version": 10,
+  "version": 11,
   "transponders": [
     {
       "name": "30.0W 11222 H - RGE1 / RGE2 / RTVE",
@@ -565,12 +565,12 @@
       ]
     },
     {
-      "name": "4.8E 12072 H - Megogo / Ukrainian",
+      "name": "4.8E 12073 H - RRT T2-MI (Megogo)",
       "orb": 48,
-      "freq_khz": 12072000,
+      "freq_khz": 12073000,
       "pol": "H",
       "sr": 30000000,
-      "fec": "3/4",
+      "fec": "2/3",
       "sys": "DVB-S2",
       "mod": "8PSK",
       "rolloff": 0,
@@ -580,8 +580,11 @@
       "tsid": "",
       "onid": "",
       "biss": false,
-      "pids": [],
-      "mode": "dvb"
+      "pids": [
+        4096
+      ],
+      "t2mi_plp_id": 0,
+      "t2mi_pid": 4096
     },
     {
       "name": "0.8W 11674 V - Thor SW Service1-4 T2-MI",
