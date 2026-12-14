@@ -1786,7 +1786,7 @@ class AbertisScannerScreen(Screen):
             feeds, native = builder.build_feeds_for_tp(
                 job["tp"], job["scanned"], _load_pnr(),
                 tpdata.load_fallback_feeds(), keys_mod.read_softcam_keys())
-            if job["tp"].kind == "mis" or (
+            if job["tp"].kind in ("mis", "dvb") or (
                     job["tp"].kind == "t2mi" and builder._has_native_inner(native)):
                 extracted = builder.ExtractResult(native=list(job["scanned"])
                                                   if job["tp"].kind == "mis"
@@ -2191,9 +2191,10 @@ class AbertisTpEditorScreen(ConfigListScreen, Screen):
         self._transponders = transponders
         self._version = version
         self._save_callback = save_callback
-        kind_value = tp.kind if tp.mode == "mis" or not tp.biss else "biss"
         if tp.mode == "mis":
             kind_value = "mis"
+        elif tp.mode == "dvb":
+            kind_value = "dvb"
         elif tp.biss:
             kind_value = "biss"
         else:
@@ -2209,7 +2210,8 @@ class AbertisTpEditorScreen(ConfigListScreen, Screen):
             (value, value) for value in
             ("Auto", "1/2", "2/3", "3/4", "3/5", "5/6", "7/8", "8/9", "9/10")])
         self._cfg_kind = ConfigSelection(default=kind_value, choices=[
-            ("biss", _("BISS")), ("t2mi", _("T2-MI")), ("mis", _("MIS"))])
+            ("biss", _("BISS")), ("t2mi", _("T2-MI")), ("mis", _("MIS")),
+            ("dvb", _("DVB-S/S2"))])
         self._cfg_pids = ConfigText(",".join(str(p) for p in tp.pids))
         self._cfg_isid = ConfigInteger(
             int(tp.is_id) if tp.is_id is not None else -1, limits=(-1, 255))
@@ -2262,7 +2264,7 @@ class AbertisTpEditorScreen(ConfigListScreen, Screen):
         tp.sr = int(self._cfg_sr.value)
         tp.fec = self._cfg_fec.value
         kind = self._cfg_kind.value
-        tp.mode = "mis" if kind == "mis" else None
+        tp.mode = kind if kind in ("mis", "dvb") else None
         tp.biss = kind == "biss"
         pids = []
         for part in str(self._cfg_pids.value).replace(";", ",").split(","):

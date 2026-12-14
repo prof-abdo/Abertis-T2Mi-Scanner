@@ -488,6 +488,20 @@ class TestExtractTp(unittest.TestCase):
         self.assertIn("#DESCRIPTION Radio 1 Albacete", text)
         self.assertIn("1:0:2:64:EA79:1:CE40000:0:0:0:", text)
 
+    def test_dvb_transponder_keeps_all_services_native(self):
+        tp = tpdata.Transponder.from_dict({
+            "name": "4.8E 12072 H - Megogo", "orb": 48,
+            "freq_khz": 12072000, "pol": "H", "sr": 30000000,
+            "fec": "3/4", "mode": "dvb", "pids": []})
+        self.assertEqual(tp.kind, "dvb")
+        scanned = [("TV One", "1:0:1:1:2:3:0:0:0:0:"),
+                   ("Radio One", "1:0:2:4:5:6:0:0:0:0:")]
+        feeds, native = builder.build_feeds_for_tp(tp, scanned, None, {}, {})
+        self.assertEqual(feeds, [])
+        self.assertEqual(native, scanned)
+        result = builder.extract_tp(tp, scanned, None, {}, {})
+        self.assertEqual(result.native, scanned)
+
     def test_hdr_is_grouped_with_uhd(self):
         from Abertis import bouquet
         self.assertEqual(bouquet._entry_rank(

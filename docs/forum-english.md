@@ -1,6 +1,6 @@
 [CENTER][SIZE=6][B]Abertis / T2Mi Scanner[/B][/SIZE]
 [SIZE=5]Scan Abertis, T2-MI & Multistream channels on OpenATV — Arabic, French, English and German UI[/SIZE]
-[SIZE=4]Version 1.5.13 — no OSCam, no ready-made channel lists[/SIZE][/CENTER]
+[SIZE=4]Version 1.5.14 — no OSCam, no ready-made channel lists[/SIZE][/CENTER]
 
 [B]Hello everyone,[/B]
 
@@ -103,11 +103,11 @@ https://github.com/prof-abdo/Abertis-T2Mi-Scanner/releases/latest
 [*]Install it as root, replacing the filename with your version:
 [/LIST]
 
-[CODE]opkg install /tmp/enigma2-plugin-systemplugins-abertisscanner_1.5.13_all.ipk[/CODE]
+[CODE]opkg install /tmp/enigma2-plugin-systemplugins-abertisscanner_1.5.14_all.ipk[/CODE]
 
 From a USB stick:
 
-[CODE]opkg install /media/usb/enigma2-plugin-systemplugins-abertisscanner_1.5.13_all.ipk[/CODE]
+[CODE]opkg install /media/usb/enigma2-plugin-systemplugins-abertisscanner_1.5.14_all.ipk[/CODE]
 
 [B]Method 3 — Image local installer (image dependent):[/B]
 
@@ -127,7 +127,7 @@ From a USB stick:
 
 [B]Optional checksum check:[/B]
 
-[CODE]sha256sum /tmp/enigma2-plugin-systemplugins-abertisscanner_1.5.13_all.ipk[/CODE]
+[CODE]sha256sum /tmp/enigma2-plugin-systemplugins-abertisscanner_1.5.14_all.ipk[/CODE]
 
 Compare the result with the digest published on the release page.
 
@@ -268,6 +268,7 @@ Check the internet connection and confirm that Auto updates is ON under MENU →
 [SIZE=5][B]Changelog highlights[/B][/SIZE]
 
 [LIST]
+[*][B]1.5.14:[/B] add Astra 4A 12072 H 30000 (Megogo), support normal DVB-S/S2 transponders, and merge new shipped transponders once per catalog version.
 [*][B]1.5.13:[/B] robust Astra-SM provisioning on 32-bit and 64-bit images (direct IPK extraction), a clear reason when Astra files are missing, and extra OpenBH/OpenPLI guards.
 [*][B]1.5.11:[/B] HDR channels are grouped with UHD / 4K.
 [*][B]1.5.10:[/B] developer credit prof-abdo / KingCS and Copyright © 2026 inside the plugin.

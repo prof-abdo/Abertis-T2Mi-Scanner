@@ -20,8 +20,8 @@ class TestTransponders(unittest.TestCase):
             str(SHARE / "abertis_transponders.json"))
 
     def test_shipped_catalog_shape(self):
-        self.assertEqual(self.version, 9)
-        self.assertEqual(len(self.tps), 40)
+        self.assertEqual(self.version, 10)
+        self.assertEqual(len(self.tps), 41)
         self.assertEqual(sum(1 for tp in self.tps if tp.biss), 20)
         self.assertEqual(sum(1 for tp in self.tps if tp.orb == -300), 12)
 
@@ -52,13 +52,38 @@ class TestTransponders(unittest.TestCase):
         self.assertIn(-300, orbs)
         self.assertEqual(dict(groups)[-300].__len__(), 12)
 
+    def test_merge_adds_new_shipped_transponders_once(self):
+        import json
+        with tempfile.TemporaryDirectory() as folder:
+            live = str(Path(folder) / "live.json")
+            shipped = str(Path(folder) / "shipped.json")
+            Path(shipped).write_text(json.dumps({
+                "version": 11,
+                "transponders": [
+                    {"name": "old", "orb": 48, "freq_khz": 12072000,
+                     "pol": "H", "sr": 30000000, "fec": "3/4", "pids": []},
+                    {"name": "new", "orb": 48, "freq_khz": 12111000,
+                     "pol": "H", "sr": 30000000, "fec": "3/4",
+                     "mode": "dvb", "pids": []}]}))
+            Path(live).write_text(json.dumps({
+                "version": 10,
+                "transponders": [
+                    {"name": "old", "orb": 48, "freq_khz": 12072000,
+                     "pol": "H", "sr": 30000000, "fec": "3/4", "pids": []}]}))
+            added = tpdata.merge_defaults(live, shipped)
+            self.assertEqual([tp.name for tp in added], ["new"])
+            version, tps = tpdata.load_transponders(live)
+            self.assertEqual(version, 11)
+            self.assertEqual(len(tps), 2)
+            self.assertEqual(tpdata.merge_defaults(live, shipped), [])
+
     def test_roundtrip_preserves_optional_fields(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = str(Path(tmp) / "tp.json")
             tpdata.save_transponders(path, self.version, self.tps)
             version2, tps2 = tpdata.load_transponders(path)
-            self.assertEqual(version2, 9)
-            self.assertEqual(len(tps2), 40)
+            self.assertEqual(version2, 10)
+            self.assertEqual(len(tps2), 41)
             biss_tp = [tp for tp in tps2 if tp.freq_khz == 11222000][0]
             self.assertNotIn("sys", biss_tp.to_dict())
             mis = [tp for tp in tps2 if tp.mode == "mis"][0]

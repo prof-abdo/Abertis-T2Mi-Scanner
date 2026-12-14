@@ -62,6 +62,7 @@ STRINGS = {
     "UHD TV": ("UHD", "UHD", "UHD"), "HD TV": ("HD", "HD", "HD"),
     "SD TV": ("SD", "SD", "SD"), "RADIO": ("RADIO", "راديو", "RADIO"),
     "TV": ("TV", "تلفزيون", "TV"), "HD/UHD": ("HD/UHD", "HD/UHD", "HD/UHD"),
+    "DVB-S/S2": ("DVB-S/S2", "DVB-S/S2", "DVB-S/S2"),
     "FREE": ("Libre", "مفتوح", "Frei"),
     "Saved Abertis / T2-MI bouquet(s) in Favourites\nLog: /tmp/abertisscanner.log": ("Bouquet(s) Abertis / T2-MI enregistré(s) dans Favoris\nJournal : /tmp/abertisscanner.log", "تم حفظ باقات Abertis / T2-MI في المفضلة\nالسجل: /tmp/abertisscanner.log", "Abertis / T2-MI Bouquet(s) in Favoriten gespeichert\nLog: /tmp/abertisscanner.log"),
     "TV A–Z": ("TV A–Z", "تلفزيون A–Z", "TV A–Z"),

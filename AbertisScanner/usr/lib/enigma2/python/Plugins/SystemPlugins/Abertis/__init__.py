@@ -5,6 +5,6 @@ Copyright (c) 2026 prof-abdo / KingCS. Keep this notice in copies and
 derivative distributions.
 """
 
-__version__ = "1.5.13"
+__version__ = "1.5.14"
 __author__ = "prof-abdo / KingCS"
 __copyright__ = "Copyright (c) 2026 prof-abdo / KingCS"

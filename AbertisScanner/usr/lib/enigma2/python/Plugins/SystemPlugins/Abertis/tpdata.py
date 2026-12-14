@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Transponder catalog data for the OpenATV port.
 
-The transponder list (abertis_transponders.json v9) and the inner-service
+The transponder list (abertis_transponders.json v10) and the inner-service
 mapping (abertis_pnr.conf) are copied verbatim from the DreamOS
 plugin.  Only the container code is Python 3 / OE-A.
 """
@@ -111,11 +111,14 @@ class Transponder:
     def kind(self):
         if self.mode == "mis":
             return "mis"
+        if self.mode == "dvb":
+            return "dvb"
         return "biss" if self.biss else "t2mi"
 
     @property
     def title_kind(self):
-        return {"mis": "MIS", "t2mi": "T2-MI", "biss": "ABERTIS"}[self.kind]
+        return {"mis": "MIS", "t2mi": "T2-MI", "biss": "ABERTIS",
+                "dvb": "DVB"}[self.kind]
 
     def bouquet_title(self):
         return "***** %s | %s *****" % (self.title_kind, self.orbital_str)
@@ -177,6 +180,28 @@ def ensure_data_files():
                     manifest.atomic_write(live, f.read())
         except Exception:
             pass
+    try:
+        merge_defaults()
+    except Exception:
+        pass
+
+
+def merge_defaults(live_path=None, default_path=None):
+    """Add new shipped transponders once when the catalog version grows."""
+    live_path = live_path or config.TP_JSON
+    default_path = default_path or config.DEFAULT_TP_JSON
+    try:
+        live_version, live = load_transponders(live_path)
+        default_version, shipped = load_transponders(default_path)
+    except (OSError, ValueError):
+        return []
+    if live_version >= default_version:
+        return []
+    known = {(tp.orb, int(tp.freq_khz), tp.pol) for tp in live}
+    added = [tp for tp in shipped
+             if (tp.orb, int(tp.freq_khz), tp.pol) not in known]
+    save_transponders(live_path, default_version, live + added)
+    return added
 
 
 def load_fallback_feeds(path=None):

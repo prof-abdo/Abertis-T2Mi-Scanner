@@ -1,5 +1,5 @@
 {
-  "version": 9,
+  "version": 10,
   "transponders": [
     {
       "name": "30.0W 11222 H - RGE1 / RGE2 / RTVE",
@@ -12,7 +12,14 @@
       "tsid": "ea74",
       "onid": "0001",
       "biss": true,
-      "pids": [2025, 2026, 2027, 2028, 2050, 2060]
+      "pids": [
+        2025,
+        2026,
+        2027,
+        2028,
+        2050,
+        2060
+      ]
     },
     {
       "name": "30.0W 11302 H - RGE Navarra/Asturias/Aragon/Cantabria",
@@ -25,7 +32,13 @@
       "tsid": "ea76",
       "onid": "0001",
       "biss": true,
-      "pids": [2270, 2271, 2272, 2273, 2274]
+      "pids": [
+        2270,
+        2271,
+        2272,
+        2273,
+        2274
+      ]
     },
     {
       "name": "30.0W 11347 H - Regionales (Extremadura/TPA/TVG/CyL/TV3)",
@@ -38,7 +51,13 @@
       "tsid": "ea77",
       "onid": "0000",
       "biss": true,
-      "pids": [2302, 2303, 2305, 2306, 2308]
+      "pids": [
+        2302,
+        2303,
+        2305,
+        2306,
+        2308
+      ]
     },
     {
       "name": "30.0W 11382 H - RGE Baleares/CLM/Andalucia/CyL",
@@ -51,7 +70,13 @@
       "tsid": "ea79",
       "onid": "0001",
       "biss": true,
-      "pids": [2520, 2521, 2522, 2523, 2524]
+      "pids": [
+        2520,
+        2521,
+        2522,
+        2523,
+        2524
+      ]
     },
     {
       "name": "30.0W 11502 V - Asturias TDT",
@@ -64,7 +89,9 @@
       "tsid": "ea7c",
       "onid": "0000",
       "biss": true,
-      "pids": [801]
+      "pids": [
+        801
+      ]
     },
     {
       "name": "30.0W 11653 H - Canarias RGE / MPE2",
@@ -77,7 +104,10 @@
       "tsid": "ea63",
       "onid": "0000",
       "biss": true,
-      "pids": [301, 303]
+      "pids": [
+        301,
+        303
+      ]
     },
     {
       "name": "30.0W 11675 H - Pais Vasco / Galicia / RGE Nac",
@@ -90,7 +120,11 @@
       "tsid": "ea64",
       "onid": "0000",
       "biss": true,
-      "pids": [420, 421, 423]
+      "pids": [
+        420,
+        421,
+        423
+      ]
     },
     {
       "name": "30.0W 12548 V - MPE1 / MPE2 / MPE3",
@@ -103,7 +137,11 @@
       "tsid": "ea67",
       "onid": "0000",
       "biss": true,
-      "pids": [701, 702, 703]
+      "pids": [
+        701,
+        702,
+        703
+      ]
     },
     {
       "name": "30.0W 12583 V - RGE2 UHD (T2-MI)",
@@ -116,7 +154,9 @@
       "tsid": "ea68",
       "onid": "0000",
       "biss": true,
-      "pids": [8008]
+      "pids": [
+        8008
+      ]
     },
     {
       "name": "30.0W 12600 V - TDT Tenerife",
@@ -129,7 +169,9 @@
       "tsid": "ea69",
       "onid": "0000",
       "biss": true,
-      "pids": [8009]
+      "pids": [
+        8009
+      ]
     },
     {
       "name": "30.0W 12631 V - RGE Madrid / TDT-CAM / MPE4",
@@ -142,7 +184,11 @@
       "tsid": "ea62",
       "onid": "0000",
       "biss": true,
-      "pids": [8001, 8002, 8003]
+      "pids": [
+        8001,
+        8002,
+        8003
+      ]
     },
     {
       "name": "30.0W 12671 V - Cellnex / MPE5 / MPE3 / Catalunya",
@@ -155,7 +201,12 @@
       "tsid": "ea61",
       "onid": "0000",
       "biss": true,
-      "pids": [8000, 8004, 8005, 8006]
+      "pids": [
+        8000,
+        8004,
+        8005,
+        8006
+      ]
     },
     {
       "name": "39.0E 11761 H - Cyprus DTT (MIS PLS Gold)",
@@ -175,7 +226,9 @@
       "tsid": "0001",
       "onid": "0001",
       "biss": false,
-      "pids": [4096]
+      "pids": [
+        4096
+      ]
     },
     {
       "name": "39.0E 11778 H - Cyprus DTT Mux 2 (MIS PLS Gold)",
@@ -195,7 +248,9 @@
       "tsid": "0001",
       "onid": "0001",
       "biss": false,
-      "pids": [4096]
+      "pids": [
+        4096
+      ]
     },
     {
       "name": "33.0E 11443 H - Balkan / T2-MI MIS",
@@ -215,7 +270,9 @@
       "tsid": "0001",
       "onid": "0001",
       "biss": false,
-      "pids": [4096]
+      "pids": [
+        4096
+      ]
     },
     {
       "name": "23.5E 12285 V - KRRT Service_800/801 T2-MI",
@@ -235,7 +292,10 @@
       "tsid": "0c9e",
       "onid": "0003",
       "biss": true,
-      "pids": [4096, 4097]
+      "pids": [
+        4096,
+        4097
+      ]
     },
     {
       "name": "23.5E 12646 V - KRRT Service_800/801 T2-MI",
@@ -255,7 +315,10 @@
       "tsid": "0001",
       "onid": "0001",
       "biss": true,
-      "pids": [4096, 4097]
+      "pids": [
+        4096,
+        4097
+      ]
     },
     {
       "name": "16.0E 11401 V - VIDI TV / Dasto T2-MI MIS",
@@ -275,7 +338,9 @@
       "tsid": "0001",
       "onid": "0001",
       "biss": false,
-      "pids": [4095]
+      "pids": [
+        4095
+      ]
     },
     {
       "name": "9.0E 12149 V - Mediaset T2-MI (ISI 90)",
@@ -295,7 +360,9 @@
       "tsid": "005a",
       "onid": "0110",
       "biss": false,
-      "pids": [4196]
+      "pids": [
+        4196
+      ]
     },
     {
       "name": "9.0E 12149 V - Mediaset T2-MI (ISI 111)",
@@ -315,7 +382,9 @@
       "tsid": "006f",
       "onid": "0110",
       "biss": false,
-      "pids": [4196]
+      "pids": [
+        4196
+      ]
     },
     {
       "name": "9.0E 12284 H - Ukrainian T2-MI",
@@ -335,7 +404,9 @@
       "tsid": "0001",
       "onid": "0001",
       "biss": false,
-      "pids": [4096]
+      "pids": [
+        4096
+      ]
     },
     {
       "name": "9.0E 12226 V - Zeonbud T2-MI (ISI 10)",
@@ -355,7 +426,9 @@
       "tsid": "0064",
       "onid": "2324",
       "biss": false,
-      "pids": [4096]
+      "pids": [
+        4096
+      ]
     },
     {
       "name": "9.0E 12226 V - Zeonbud T2-MI (ISI 20)",
@@ -375,7 +448,9 @@
       "tsid": "00c8",
       "onid": "2324",
       "biss": false,
-      "pids": [4096]
+      "pids": [
+        4096
+      ]
     },
     {
       "name": "9.0E 12303 V - Zeonbud T2-MI (ISI 30)",
@@ -395,7 +470,9 @@
       "tsid": "012c",
       "onid": "2324",
       "biss": false,
-      "pids": [4096]
+      "pids": [
+        4096
+      ]
     },
     {
       "name": "9.0E 12303 V - Zeonbud T2-MI (ISI 40)",
@@ -415,7 +492,9 @@
       "tsid": "0190",
       "onid": "2324",
       "biss": false,
-      "pids": [4096]
+      "pids": [
+        4096
+      ]
     },
     {
       "name": "4.8E 11747 V - KRRT MX T2-MI",
@@ -435,7 +514,9 @@
       "tsid": "0001",
       "onid": "0001",
       "biss": true,
-      "pids": [4096]
+      "pids": [
+        4096
+      ]
     },
     {
       "name": "4.8E 12285 H - KRRT MX-800/801 T2-MI",
@@ -455,7 +536,10 @@
       "tsid": "0001",
       "onid": "0001",
       "biss": true,
-      "pids": [4096, 4097]
+      "pids": [
+        4096,
+        4097
+      ]
     },
     {
       "name": "4.8E 12380 H - Ukrainian MX-800/801 T2-MI",
@@ -475,7 +559,29 @@
       "tsid": "0001",
       "onid": "0001",
       "biss": true,
-      "pids": [4096, 4097]
+      "pids": [
+        4096,
+        4097
+      ]
+    },
+    {
+      "name": "4.8E 12072 H - Megogo / Ukrainian",
+      "orb": 48,
+      "freq_khz": 12072000,
+      "pol": "H",
+      "sr": 30000000,
+      "fec": "3/4",
+      "sys": "DVB-S2",
+      "mod": "8PSK",
+      "rolloff": 0,
+      "pilot": 2,
+      "is_id": -1,
+      "ns": "",
+      "tsid": "",
+      "onid": "",
+      "biss": false,
+      "pids": [],
+      "mode": "dvb"
     },
     {
       "name": "0.8W 11674 V - Thor SW Service1-4 T2-MI",
@@ -495,7 +601,9 @@
       "tsid": "0001",
       "onid": "0001",
       "biss": false,
-      "pids": [4096]
+      "pids": [
+        4096
+      ]
     },
     {
       "name": "0.8W 12607 H - Thor T2-MI",
@@ -515,7 +623,9 @@
       "tsid": "0001",
       "onid": "0001",
       "biss": false,
-      "pids": [4096]
+      "pids": [
+        4096
+      ]
     },
     {
       "name": "0.8W 11606 H - Thor Data / T2-MI",
@@ -535,7 +645,9 @@
       "tsid": "0001",
       "onid": "0001",
       "biss": false,
-      "pids": [4096]
+      "pids": [
+        4096
+      ]
     },
     {
       "name": "40.0E 10985 H - RTRS T2-MI",
@@ -555,7 +667,9 @@
       "tsid": "0001",
       "onid": "0001",
       "biss": true,
-      "pids": [4096]
+      "pids": [
+        4096
+      ]
     },
     {
       "name": "53.0E 12592 H - RTRS T2-MI",
@@ -575,7 +689,9 @@
       "tsid": "0001",
       "onid": "0001",
       "biss": true,
-      "pids": [4096]
+      "pids": [
+        4096
+      ]
     },
     {
       "name": "55.0E 12674 V - RTRN T2-MI",
@@ -595,7 +711,9 @@
       "tsid": "0001",
       "onid": "0001",
       "biss": false,
-      "pids": [4096]
+      "pids": [
+        4096
+      ]
     },
     {
       "name": "55.0E 12694 V - RTRN T2-MI",
@@ -615,7 +733,9 @@
       "tsid": "0001",
       "onid": "0001",
       "biss": false,
-      "pids": [4096]
+      "pids": [
+        4096
+      ]
     },
     {
       "name": "14.0W 11564 V - RTRS T2-MI",
@@ -635,7 +755,9 @@
       "tsid": "0001",
       "onid": "0001",
       "biss": true,
-      "pids": [4096]
+      "pids": [
+        4096
+      ]
     },
     {
       "name": "5.0W 12606 V - RAI Mux B / Rai 4K (T2-MI ISI 5)",
@@ -655,7 +777,9 @@
       "tsid": "0001",
       "onid": "0001",
       "biss": false,
-      "pids": [4096]
+      "pids": [
+        4096
+      ]
     },
     {
       "name": "26.0E 11180 V - Morocco SNRT TNT (MIS ISI 16)",
@@ -676,7 +800,9 @@
       "onid": "0001",
       "biss": false,
       "mode": "mis",
-      "pids": [0]
+      "pids": [
+        0
+      ]
     },
     {
       "name": "26.0E 11180 V - Morocco SNRT TNT (MIS ISI 32)",
@@ -697,7 +823,9 @@
       "onid": "0001",
       "biss": false,
       "mode": "mis",
-      "pids": [0]
+      "pids": [
+        0
+      ]
     },
     {
       "name": "26.0E 11180 V - Morocco SNRT Radio (MIS ISI 48)",
@@ -718,7 +846,9 @@
       "onid": "0001",
       "biss": false,
       "mode": "mis",
-      "pids": [0]
+      "pids": [
+        0
+      ]
     }
   ]
 }

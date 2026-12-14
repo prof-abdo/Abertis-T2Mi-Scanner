@@ -116,7 +116,7 @@ def build_feeds_for_tp(tp, scanned, pnr, fallback, cw_by_sid):
         parsed = parse_ref(ref)
         if parsed is None:
             continue
-        if tp.kind == "mis":
+        if tp.kind in ("mis", "dvb"):
             native.append((name, ref))
             continue
         if tp.kind == "biss":
@@ -532,9 +532,10 @@ def extract_tp(tp, scanned, pnr, fallback, cw_by_sid, **kwargs):
     """Full per-transponder extraction after the native scan."""
     result = ExtractResult()
     _log("tp %s kind=%s scanned=%d" % (tp.name, tp.kind, len(scanned)))
-    if tp.kind == "mis":
+    if tp.kind in ("mis", "dvb"):
         result.native = list(scanned)
-        _log("tp %s: MIS native services=%d" % (tp.name, len(result.native)))
+        _log("tp %s: native %s services=%d" % (
+            tp.name, tp.kind.upper(), len(result.native)))
         return result
     feeds, native = build_feeds_for_tp(tp, scanned, pnr, fallback, cw_by_sid)
     if tp.kind == "t2mi" and _has_native_inner(native):
