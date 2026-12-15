@@ -15,6 +15,7 @@ from enigma import eTimer
 
 from . import astracore, config, control_skin as ui, e2, manifest, scanctrl, tpdata, updates
 from .language import tr as _
+from .dvb_tone import DvbTone
 from .scanner_screen import AbertisScannerScreen, _busy, _fit_skin, _log, signal_key
 
 
@@ -100,6 +101,7 @@ class SatFinder(Screen):
         self.beep = self.active = self.editing = False
         self.private = self.image = False
         self.previous = self.player = None
+        self.dvb_audio = True
         self.raw = self.frontend = self.tuner = None
         self.path = Path(config.BASE_DIR) / "satfinder.json"
         self.restore()
@@ -362,14 +364,28 @@ class SatFinder(Screen):
                     self.next_target()
                     return
                 # Keep a successful reading visible long enough to see and hear.
-                self.advance_at = now + .5
+                self.advance_at = now + (.85 if self.beep else .5)
         if not self.beep or not status.get("tuner_locked"):
             self.silence()
-        elif now >= self.next_tone:
+            return
+        period = interval(status.get("tuner_signal_quality"))
+        if self.dvb_audio:
+            try:
+                if self.player is None:
+                    self.player = DvbTone(period)
+                elif self.player.process.poll() is not None or not self.player.worker.is_alive():
+                    raise RuntimeError("DVB audio pipeline exited")
+                self.player.period = period
+                return
+            except Exception as exc:
+                _log("SatFinder switching to WAV: %s" % exc)
+                self.silence()
+                self.dvb_audio = False
+        if now >= self.next_tone:
             self.silence()
             try:
                 self.player = play_tone()
-                self.next_tone = now + interval(status.get("tuner_signal_quality"))
+                self.next_tone = now + period
             except Exception as exc:
                 _log("SatFinder audio: %s" % exc)
                 self.toggle()

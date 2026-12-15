@@ -1123,11 +1123,12 @@ class TestScreens(unittest.TestCase):
                 patch.object(sf, "allocate", return_value=(object(), frontend, Mock())), \
                 patch.object(sf.scanctrl, "sat_transponder_tuple", side_effect=lambda tp: tp), \
                 patch.object(sf.time, "monotonic", return_value=10) as clock, \
-                patch.object(sf, "play_tone") as tone, \
+                patch.object(sf, "DvbTone") as tone, \
                 patch.object(sf.astracore, "running", return_value=True), \
                 patch.object(sf.astracore, "stop"), patch.object(sf.astracore, "start") as restart:
             screen = sf.SatFinder(session)
             self.assertFalse(screen.beep)
+            tone.return_value.process.poll.return_value = None
             screen.start()
             self.assertTrue(sf.astracore.scan_active())
             screen.toggle()
@@ -1138,6 +1139,11 @@ class TestScreens(unittest.TestCase):
             self.assertIn("11.50 dB", screen["sig_snr"].text)
             self.assertIn("~", screen["sig_agc"].text)
             tone.assert_called_once()
+            clock.return_value = 12
+            status["tuner_signal_quality"] = 65535
+            screen.poll()
+            tone.assert_called_once()
+            self.assertAlmostEqual(tone.return_value.period, .3)
             status["tuner_locked"] = False
             clock.return_value = 13
             screen.poll()
@@ -1153,6 +1159,15 @@ class TestScreens(unittest.TestCase):
             self.assertTrue(reopened.beep)
             self.assertEqual(reopened.tp, screen.tp)
             self.assertLess(sf.interval(65535), sf.interval(100))
+
+    def test_finder_dvb_audio_has_preroll_and_repeated_stereo_pulses(self):
+        from Abertis import satfinder as sf
+        self.assertTrue(hasattr(sf, "DvbTone"))
+        blocks = sf.DvbTone.blocks(types.SimpleNamespace(period=.3))
+        samples = [next(blocks) for i in range(18)]
+        self.assertTrue(all(len(b) == 9600 for b in samples))
+        self.assertEqual([any(b) for b in samples], [False]*8 + [True]*4 + [False]*2 + [True]*4)
+        self.assertEqual(samples[8][::4], samples[8][2::4])
 
     def test_finder_manual_tp_is_temporary(self):
         from Abertis.satfinder import ManualTP

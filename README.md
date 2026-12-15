@@ -95,7 +95,8 @@ roll-off, pilot, MIS/PLS and T2-MI). Press green to try the settings
 without editing the scan catalog. Set unused stream and PLP IDs to -1.
 The screen shows lock, SNR and AGC; dB depends on the driver and `~`
 marks an estimate. Yellow toggles the beep (off by default). It sounds
-only on lock and speeds up with SNR, using the image's local WAV player.
+only on lock and speeds up with SNR. A continuous GStreamer DVB audio
+stream keeps HDMI active between tones, with local WAV playback as fallback.
 Red or Exit releases the tuner and restores playback. SatFinder also yields
 the tuner when the next scheduled recording is within 90 seconds. The last selection
 and sound setting are stored in `/etc/abertisscanner/satfinder.json`.
