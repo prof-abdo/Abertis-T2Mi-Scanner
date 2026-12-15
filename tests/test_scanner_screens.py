@@ -1143,7 +1143,7 @@ class TestScreens(unittest.TestCase):
             status["tuner_signal_quality"] = 65535
             screen.poll()
             tone.assert_called_once()
-            self.assertAlmostEqual(tone.return_value.period, .3)
+            self.assertAlmostEqual(tone.return_value.period, .45)
             status["tuner_locked"] = False
             clock.return_value = 13
             screen.poll()
@@ -1163,10 +1163,16 @@ class TestScreens(unittest.TestCase):
     def test_finder_dvb_audio_has_preroll_and_repeated_stereo_pulses(self):
         from Abertis import satfinder as sf
         self.assertTrue(hasattr(sf, "DvbTone"))
-        blocks = sf.DvbTone.blocks(types.SimpleNamespace(period=.3))
-        samples = [next(blocks) for i in range(18)]
+        blocks = sf.DvbTone.blocks(types.SimpleNamespace(period=.45))
+        samples = [next(blocks) for i in range(22)]
         self.assertTrue(all(len(b) == 9600 for b in samples))
-        self.assertEqual([any(b) for b in samples], [False]*8 + [True]*4 + [False]*2 + [True]*4)
+        pair = [True, True, False, True, True]
+        self.assertEqual([any(b) for b in samples], [False]*8 + pair + [False]*4 + pair)
+        def cycles(block):
+            import struct
+            pcm = [l for l, r in struct.iter_unpack("<hh", block)]
+            return sum(a <= 0 < b for a, b in zip(pcm, pcm[1:]))
+        self.assertGreater(cycles(samples[11]), cycles(samples[8]))
         self.assertEqual(samples[8][::4], samples[8][2::4])
 
     def test_finder_manual_tp_is_temporary(self):

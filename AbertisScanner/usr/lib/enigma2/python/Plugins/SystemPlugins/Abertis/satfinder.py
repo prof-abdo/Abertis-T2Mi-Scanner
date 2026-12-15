@@ -69,7 +69,7 @@ def play_tone():
 
 
 def interval(quality):
-    return 1.3 - max(0, min(65535, quality or 0)) / 65535
+    return 1.45 - max(0, min(65535, quality or 0)) / 65535
 
 
 def catalog():

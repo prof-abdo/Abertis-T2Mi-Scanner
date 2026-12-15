@@ -6,6 +6,19 @@ import threading
 import time
 
 
+def chime():
+    """Rising pair of 100 ms notes with a 50 ms gap, 48 kHz stereo."""
+    tone = bytearray()
+    for frequency in (640, 1080):
+        if tone:
+            tone.extend(bytes(9600))
+        for i in range(4800):
+            fade = min(1, i / 240, (4799 - i) / 240)
+            sample = int(2300 * math.sin(2 * math.pi * frequency * i / 48000) * fade)
+            tone.extend(struct.pack("<hh", sample, sample))
+    return bytes(tone)
+
+
 class DvbTone:
     def __init__(self, period):
         self.period = period
@@ -27,15 +40,11 @@ class DvbTone:
         quiet = bytes(9600)
         for _ in range(8):
             yield quiet
-        tone = bytearray()
-        for i in range(9600):
-            fade = min(1, i / 200, (9599 - i) / 200)
-            sample = int(1700 * math.sin(2 * math.pi * 880 * i / 48000) * fade)
-            tone.extend(struct.pack("<hh", sample, sample))
-        pulse = [bytes(tone[i:i+9600]) for i in range(0, len(tone), 9600)]
+        tone = chime()
+        pulse = [tone[i:i+9600] for i in range(0, len(tone), 9600)]
         while True:
             yield from pulse
-            elapsed = 4
+            elapsed = len(pulse)
             while elapsed < round(self.period * 20):
                 yield quiet
                 elapsed += 1
