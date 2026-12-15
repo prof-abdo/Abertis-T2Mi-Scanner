@@ -41,6 +41,18 @@ def tr(text):
 
 # English key: French, Arabic, German. Keep channel names and DVB codes intact.
 STRINGS = {
+    "SatFinder": ("SatFinder", "SatFinder • ضبط الإشارة", "SatFinder"),
+    "Live signal • Satellite and manual tuning": ("Signal en direct • Satellite et réglage manuel", "قياس مباشر للإشارة مع اختيار القمر وإدخال التردد يدوياً", "Live-Signal • Satellit und manuelle Abstimmung"),
+    "Manual TP": ("TP manuel", "تردد يدوي", "Manueller TP"),
+    "Tune": ("Accorder", "ضبط", "Abstimmen"),
+    "Beep": ("Bip", "تنبيه صوتي", "Signalton"),
+    "Audio unavailable": ("Son indisponible", "الصوت غير متاح", "Ton nicht verfügbar"),
+    "Tuner unavailable": ("Tuner indisponible", "الموالف غير متاح", "Tuner nicht verfügbar"),
+    "Frequency (MHz)": ("Fréquence (MHz)", "التردد (MHz)", "Frequenz (MHz)"),
+    "Modulation": ("Modulation", "التضمين", "Modulation"),
+    "Roll-off": ("Roll-off", "معامل الانحدار", "Roll-off"),
+    "Pilot": ("Pilote", "الإشارة الدليلية", "Pilot"),
+    "Auto": ("Auto", "تلقائي", "Auto"),
     "Scan & bouquets": ("Recherche et bouquets", "البحث والباقات", "Suche und Bouquets"),
     "Abertis / T2-MI Live Discovery Scan": ("Abertis / T2-MI — recherche directe", "Abertis / T2-MI — بحث مباشر عن القنوات", "Abertis / T2-MI — Live-Suche"),
     "Abertis Transponders Manager": ("Gestion des transpondeurs Abertis", "إدارة ترددات Abertis", "Abertis-Transponderverwaltung"),

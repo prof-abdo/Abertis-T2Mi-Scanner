@@ -104,8 +104,8 @@ class Layout:
 
 def menu():
     s = Layout("AbertisMenuScreen", buttons=2)
-    s.node("widget", 60, 220, 810, 480, name="items", font="Bold;36",
-           itemHeight="80", enableWrapAround="1", backgroundColor=PANEL,
+    s.node("widget", 60, 220, 810, 490, name="items", font="Bold;36",
+           itemHeight="70", enableWrapAround="1", backgroundColor=PANEL,
            foregroundColor=WHITE, backgroundColorSelected=CYAN,
            foregroundColorSelected=NIGHT, scrollbarMode="showNever")
     s.box(900, 220, 960, 480, PANEL)
@@ -147,6 +147,28 @@ def editor():
            font="Regular;29", backgroundColor=PANEL, foregroundColor=WHITE,
            backgroundColorSelected=CYAN, foregroundColorSelected=NIGHT,
            scrollbarMode="showOnDemand", enableWrapAround="1")
+    return s.xml()
+
+
+def satfinder():
+    s = Layout("SatFinder")
+    s.box(60, 158, 1800, 104, STRIP)
+    s.text("satellite", 84, 158, 1752, 104, 46, CYAN, "center", True)
+    s.box(60, 286, 960, 552, PANEL)
+    s.text("details", 90, 306, 900, 76, 31, SOFT)
+    for i in range(5):
+        selected = i == 2
+        s.text("row%d" % i, 60, 398 + i * 82, 960, 82, 33,
+               NIGHT if selected else WHITE, "center", selected, CYAN if selected else PANEL)
+    s.box(1044, 286, 816, 552, PANEL)
+    s.text("sig_lock", 1092, 314, 720, 100, 54, MINT, "center", True)
+    for i, key in enumerate(("snr", "agc")):
+        y = 444 + i * 180
+        s.text("sig_" + key, 1092, y, 720, 88, 46, WHITE, bold=True)
+        s.box(1092, y + 94, 720, 36, LINE, depth=2)
+        field = key + "_fill"
+        s.box(1092, y + 94, 1, 36, "#%06x" % meter_color(field, 0), field, 3)
+    s.text("hint", 60, 855, 1800, 80, 32, GOLD, "center")
     return s.xml()
 
 

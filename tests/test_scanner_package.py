@@ -33,7 +33,7 @@ class TestScannerPackage(unittest.TestCase):
         text = (PKG / "DEBIAN" / "control").read_text(encoding="utf-8")
         self.assertIn("Package: enigma2-plugin-systemplugins-abertisscanner", text)
         self.assertIn("Depends: enigma2, python3-core", text.splitlines())
-        self.assertIn("Version: 1.5.17", text)
+        self.assertIn("Version: 1.5.18", text)
 
     def test_prerm_restores_only_on_removal(self):
         text = (PKG / "DEBIAN" / "prerm").read_text(encoding="utf-8")
@@ -57,6 +57,8 @@ class TestScannerPackage(unittest.TestCase):
         names = {name for name, _path, _mode in build_ipk.gather_entries()}
         self.assertIn(PLUGIN + "/plugin.py", names)
         self.assertIn(PLUGIN + "/scanner_screen.py", names)
+        self.assertIn(PLUGIN + "/satfinder.py", names)
+        self.assertIn(PLUGIN + "/beep.wav", names)
         self.assertIn(PLUGIN + "/abertisscanner.svg", names)
         for asset in ("mark.png", "orbit.png", "plugin.png", "plugin-fhd.png", "abertisscanner.svg"):
             self.assertIn(PLUGIN + "/" + asset, names)

@@ -16,6 +16,7 @@ class FakeScreen(object):
         self.session = session
         self._widgets = {}
         self.onLayoutFinish = []
+        self.onClose = []
         self.title = None
         self.closed_with = "NOT_CLOSED"
 
@@ -261,7 +262,8 @@ class TestScreens(unittest.TestCase):
                 size = desktop.return_value.size.return_value
                 size.width.return_value = width
                 size.height.return_value = height
-                for cls in (m.AbertisMenuScreen, m.AbertisSatSelectScreen, m.AbertisScannerScreen,
+                from Abertis.satfinder import SatFinder
+                for cls in (SatFinder, m.AbertisMenuScreen, m.AbertisSatSelectScreen, m.AbertisScannerScreen,
                             m.AbertisTpManagerScreen, m.AbertisTpEditorScreen):
                     screen = Mock(skin=cls.skin)
                     m._fit_skin(screen)
@@ -297,7 +299,7 @@ class TestScreens(unittest.TestCase):
             screen = self.screen_mod.AbertisSatSelectScreen(session)
             screen._menu()
             menu = session.opened[-1][0](session)
-            self.assertEqual(len(menu["items"]._list), 6)
+            self.assertEqual(len(menu["items"]._list), 7)
             for index, (code, label) in enumerate(zip(("EN", "FR", "AR", "DE"),
                                                      ("Close", "Fermer", "إغلاق", "Schließen"))):
                 menu["items"].setCurrentIndex(2)
@@ -1051,6 +1053,132 @@ class TestScreens(unittest.TestCase):
             # resulting skin errors broke list widget attachment.
             self.assertNotIn("selectionDia", cls.skin)
             self.assertNotIn("cornerDia", cls.skin)
+
+    def test_finder_menu_blocks_recording(self):
+        session = FakeSession()
+        menu = self.screen_mod.AbertisMenuScreen(session)
+        self.assertIn("SatFinder", menu.sections)
+        menu["items"].setCurrentIndex(menu.sections.index("SatFinder"))
+        session.nav.getRecordings = lambda: [1]
+        menu.select()
+        self.assertIs(session.opened[-1][0], FakeMessageBox)
+        session.nav.getRecordings = lambda: []
+        menu.select()
+        self.assertEqual(session.opened[-1][0].__name__, "SatFinder")
+
+    def test_finder_live_retune_audio_and_restore(self):
+        from unittest.mock import Mock, patch
+        from Abertis import satfinder as sf
+        session = FakeSession()
+        session.nav.getCurrentlyPlayingServiceReference = lambda: "previous"
+        session.nav.playService = Mock()
+        status = dict(tuner_locked=True, tuner_signal_quality=49152,
+                      tuner_signal_quality_db=1150, tuner_signal_power=2)
+        frontend = Mock()
+        frontend.getFrontendStatus.side_effect = lambda out: out.update(status)
+        with tempfile.TemporaryDirectory() as folder, patch.multiple(
+                self.config, BASE_DIR=folder, SCAN_LOCK=folder+"/lock"), \
+                patch.object(sf, "allocate", return_value=(object(), frontend, Mock())), \
+                patch.object(sf.scanctrl, "sat_transponder_tuple", side_effect=lambda tp: tp), \
+                patch.object(sf.time, "monotonic", return_value=10) as clock, \
+                patch.object(sf, "play_tone") as tone, \
+                patch.object(sf.astracore, "running", return_value=True), \
+                patch.object(sf.astracore, "stop"), patch.object(sf.astracore, "start") as restart:
+            screen = sf.SatFinder(session)
+            self.assertFalse(screen.beep)
+            screen.start()
+            self.assertTrue(sf.astracore.scan_active())
+            screen.toggle()
+            screen.poll()
+            tone.assert_not_called()
+            clock.return_value = 11
+            screen.poll()
+            self.assertIn("11.50 dB", screen["sig_snr"].text)
+            self.assertIn("~", screen["sig_agc"].text)
+            tone.assert_called_once()
+            status["tuner_locked"] = False
+            clock.return_value = 13
+            screen.poll()
+            tone.return_value.stop.assert_called_once()
+            screen.move(0, 1)
+            self.assertNotIn("11.50", screen["sig_snr"].text)
+            for callback in screen.onClose:
+                callback()
+            self.assertFalse(sf.astracore.scan_active())
+            restart.assert_called_once()
+            session.nav.playService.assert_called_once_with("previous")
+            reopened = sf.SatFinder(session)
+            self.assertTrue(reopened.beep)
+            self.assertEqual(reopened.tp, screen.tp)
+            self.assertLess(sf.interval(65535), sf.interval(100))
+
+    def test_finder_manual_tp_is_temporary(self):
+        from Abertis.satfinder import ManualTP
+        original = self.screen_mod.load_transponders(self.config.TP_JSON)[1][0]
+        before = original.to_dict()
+        editor = ManualTP(FakeSession(), original)
+        editor.fields["freq_khz"].value = 12073
+        editor.fields["sr"].value = 30000
+        editor.fields["t2mi_plp_id"].value = "0"
+        editor.apply()
+        self.assertEqual(editor.closed_with.freq_khz, 12073000)
+        self.assertEqual(editor.closed_with.sr, 30000000)
+        self.assertEqual(editor.closed_with.t2mi_plp_id, 0)
+        self.assertEqual(original.to_dict(), before)
+
+    def test_finder_manual_labels_in_all_languages(self):
+        from unittest.mock import patch
+        from Abertis import language, satfinder
+        tp = self.screen_mod.load_transponders(self.config.TP_JSON)[1][0]
+        for code in ("FR", "AR", "DE"):
+            with patch.object(language, "code", code):
+                editor = satfinder.ManualTP(FakeSession(), tp)
+                labels = [row[0] for row in editor["config"].list]
+                self.assertIn(language.tr("Symbol rate") + " (kSym/s)", labels)
+                self.assertIn("T2-MI PLP (-1 = %s)" % language.tr("OFF"), labels)
+                self.assertNotEqual(editor["key_green"].text, "Tune")
+
+    def test_finder_recording_during_manual_edit_releases_tuner(self):
+        from unittest.mock import Mock, patch
+        from Abertis import satfinder as sf
+        session = FakeSession()
+        with tempfile.TemporaryDirectory() as folder, patch.multiple(
+                self.config, BASE_DIR=folder, SCAN_LOCK=folder+"/lock"), \
+                patch.object(sf, "allocate", return_value=(object(), Mock(), Mock())), \
+                patch.object(sf.scanctrl, "sat_transponder_tuple", side_effect=lambda tp: tp):
+            screen = sf.SatFinder(session)
+            screen.start()
+            screen.edit()
+            session.nav.getRecordings = lambda: [1]
+            screen.poll()
+            self.assertIsNone(screen.raw)
+            self.assertFalse(sf.astracore.scan_active())
+            self.assertEqual(screen.closed_with, "NOT_CLOSED")
+            screen.edited(screen.tp)
+            self.assertIsNone(screen.closed_with)
+
+    def test_finder_yields_before_scheduled_recording_needs_tuner(self):
+        from unittest.mock import Mock, patch
+        from Abertis import satfinder as sf
+        session = FakeSession()
+        session.nav.getRecordings = lambda: []
+        timers = session.nav.RecordTimer = Mock()
+        with tempfile.TemporaryDirectory() as folder, patch.multiple(
+                self.config, BASE_DIR=folder, SCAN_LOCK=folder+"/lock"), \
+                patch.object(sf, "allocate", return_value=(object(), Mock(), Mock())), \
+                patch.object(sf.scanctrl, "sat_transponder_tuple", side_effect=lambda tp: tp), \
+                patch.object(sf.time, "time", return_value=1000):
+            timers.getNextRecordingTime.return_value = 1050
+            sf.launch(session)
+            self.assertIs(session.opened[-1][0], FakeMessageBox)
+            timers.getNextRecordingTime.return_value = -1
+            screen = sf.SatFinder(session)
+            screen.start()
+            self.assertIsNotNone(screen.raw)
+            timers.getNextRecordingTime.return_value = 1060
+            screen.poll()
+            self.assertIsNone(screen.raw)
+            self.assertFalse(sf.astracore.scan_active())
 
     def test_editor_add_and_save(self):
         tps = []

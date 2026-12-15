@@ -78,13 +78,30 @@ update, restart the GUI at your convenience to load the new version.
 Select satellites with **OK**, check signal with **Yellow**, start scanning
 with **Green** or manage transponders with **Blue**.
 
+### SatFinder
+
+Open **MENU → SatFinder** or **Plugins → Abertis SatFinder**. Playback
+pauses while the tuner measures the selected carrier. Left/right changes
+satellite, up/down changes transponder, and OK or green retunes. Selection
+tunes automatically using the receiver's satellite configuration.
+
+Blue opens **Manual TP** (MHz, kSym/s, H/V, FEC, DVB-S/S2, modulation,
+roll-off, pilot, MIS/PLS and T2-MI). Press green to try the settings
+without editing the scan catalog. Set unused stream and PLP IDs to -1.
+The screen shows lock, SNR and AGC; dB depends on the driver and `~`
+marks an estimate. Yellow toggles the beep (off by default). It sounds
+only on lock and speeds up with SNR, using the image's local WAV player.
+Red or Exit releases the tuner and restores playback. SatFinder also yields
+the tuner when the next scheduled recording is within 90 seconds. The last selection
+and sound setting are stored in `/etc/abertisscanner/satfinder.json`.
+
 ### Scan and review
 
 Under **MENU → Scan & bouquets**, leave **Deep scan** off for fast discovery
 or enable it for fresh tuning and longer captures. The scanner uses `ffprobe`
 when available to read dimensions from captured video. The probe is
 serialized and skipped automatically when available memory is low (for
-example on 1 GB 32-bit ARM receivers), so scanning stays stable; in that case
+example on 1 GB 32-bit ARM receivers) to reduce peak memory use; in that case
 it uses DVB signalling, codecs and the channel name instead. If the sample has
 no usable dimensions, it also falls back to DVB signalling and the channel
 name.

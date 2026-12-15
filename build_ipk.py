@@ -34,7 +34,7 @@ def gather_entries():
     entries = list(assets())
     for name in sorted(os.listdir(PLUGIN_DIR)):
         path = os.path.join(PLUGIN_DIR, name)
-        if os.path.isfile(path) and name.endswith((".py", ".svg", ".png")):
+        if os.path.isfile(path) and name.endswith((".py", ".svg", ".png", ".wav")):
             entries.append((PLUGIN_REL + "/" + name, path, 0o644))
 
     private = (

@@ -284,7 +284,7 @@ def _restore_snapshot(folder):
 
 class AbertisMenuScreen(Screen):
     skin = ui.menu()
-    sections = ("About", "Version", "Language", "Update", "Scan & bouquets", "Restore")
+    sections = ("About", "Version", "Language", "Update", "Scan & bouquets", "Restore", "SatFinder")
     settings = (("deep", "Deep scan"), ("markers", "Markers"), ("alphabetic", "TV A-Z"),
                 ("separate_radio", "Separate radio"), ("keep_order", "Keep order"))
 
@@ -372,7 +372,8 @@ class AbertisMenuScreen(Screen):
                     _("Update now") + "\n\n" + _("Auto updates") + "   " +
                     _("ON" if updates.enabled() else "OFF"),
                     _("Deep scan") + "\n" + _("Markers") + "\nTV A–Z",
-                    _("Restore bouquets and playback?"))[index]
+                    _("Restore bouquets and playback?"),
+                    _("Live signal • Satellite and manual tuning"))[index]
         self["heading"].setText(heading)
         self["description"].setText(text)
 
@@ -392,6 +393,9 @@ class AbertisMenuScreen(Screen):
             if self.page == "Settings":
                 if index < 2:
                     self.session.open(MessageBox, self["description"].getText(), MessageBox.TYPE_INFO)
+                elif self.sections[index] == "SatFinder":
+                    from .satfinder import launch
+                    launch(self.session)
                 else:
                     self.show_page(self.sections[index])
             elif self.page == "Language":
@@ -1737,14 +1741,15 @@ class AbertisScannerScreen(Screen):
         try:
             from enigma import eSize, gRGB
             sx, sy = self.ui_scale
+            width, height = getattr(self, "meter_size", (512, 9))
             for field, reading in (("snr_fill", snr_level), ("agc_fill", agc)):
                 meter = self[field].instance
                 if meter is None:
                     continue
                 if reading:
                     meter.setBackgroundColor(gRGB(ui.meter_color(field, reading)))
-                    meter.resize(eSize(round(512 * sx * reading / 100),
-                                       round(9 * sy)))
+                    meter.resize(eSize(round(width * sx * reading / 100),
+                                       round(height * sy)))
                     meter.show()
                 else:
                     meter.hide()
