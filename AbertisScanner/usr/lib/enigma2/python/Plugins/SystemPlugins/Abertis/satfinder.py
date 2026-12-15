@@ -15,7 +15,7 @@ from enigma import eTimer
 
 from . import astracore, config, control_skin as ui, e2, manifest, scanctrl, tpdata, updates
 from .language import tr as _
-from .scanner_screen import AbertisScannerScreen, _busy, _fit_skin, _log
+from .scanner_screen import AbertisScannerScreen, _busy, _fit_skin, _log, signal_key
 
 
 def recording_due(nav):
@@ -34,11 +34,11 @@ def busy(session):
     return _busy(session) or recording_due(session.nav) or (updates.current and updates.current.stage)
 
 
-def launch(session):
+def launch(session, callback=None, groups=None, orb=None, checked=None):
     if busy(session):
         session.open(MessageBox, _("Receiver busy. Try again later."), MessageBox.TYPE_INFO)
     else:
-        session.open(SatFinder)
+        session.openWithCallback(callback, SatFinder, groups, orb, checked)
 
 
 def allocate(pos):
@@ -88,10 +88,13 @@ class SatFinder(Screen):
     _show_signal = AbertisScannerScreen._show_signal
     image_init = "/etc/init.d/astra-sm"
 
-    def __init__(self, session):
+    def __init__(self, session, groups=None, orb=None, checked=None):
         Screen.__init__(self, session)
         _fit_skin(self)
-        self.groups = catalog()
+        self.groups = groups or catalog()
+        self.targets = [(i, j) for i, (pos, tps) in enumerate(self.groups)
+                        if not checked or pos in checked for j in range(len(tps))]
+        self.testing = False
         self.sat = self.index = 0
         self.manual = None
         self.beep = self.active = self.editing = False
@@ -100,6 +103,9 @@ class SatFinder(Screen):
         self.raw = self.frontend = self.tuner = None
         self.path = Path(config.BASE_DIR) / "satfinder.json"
         self.restore()
+        for i, (pos, tps) in enumerate(self.groups):
+            if pos == orb and i != self.sat:
+                self.sat, self.index, self.manual = i, 0, None
         self.timer = eTimer()
         self.timer.callback.append(self.poll)
         for key in ("session_badge", "satellite", "details", "hint", "sig_lock",
@@ -109,13 +115,13 @@ class SatFinder(Screen):
             self["row%d" % i] = Label("")
         self["hdr_title"] = Label(_("SatFinder"))
         self["key_red"] = Label(_("Back"))
-        self["key_green"] = Label(_("Tune"))
+        self["key_green"] = Label(_("Test Signal") + " (%d)" % len(self.targets))
         self["key_blue"] = Label(_("Manual TP"))
         self["actions"] = ActionMap(
             ["DirectionActions", "OkCancelActions", "ColorActions"], {
                 "left": lambda: self.move(-1, 0), "right": lambda: self.move(1, 0),
                 "up": lambda: self.move(0, -1), "down": lambda: self.move(0, 1),
-                "green": self.tune, "ok": self.tune, "yellow": self.toggle,
+                "green": self.test_signal, "ok": self.retune, "yellow": self.toggle,
                 "blue": self.edit, "red": self.close, "cancel": self.close}, prio=-1)
         self.onLayoutFinish.append(self.start)
         self.onClose.append(self.finish)
@@ -194,14 +200,15 @@ class SatFinder(Screen):
         except Exception as exc:
             _log("SatFinder playback: %s" % exc)
         try:
-            state = dict(tp=self.tp.to_dict(), manual=bool(self.manual), beep=self.beep)
+            tp, manual = self.before_test if self.testing else (self.tp, bool(self.manual))
+            state = dict(tp=tp.to_dict(), manual=manual, beep=self.beep)
             self.path.parent.mkdir(parents=True, exist_ok=True)
             manifest.atomic_write(str(self.path), json.dumps(state).encode("utf-8"))
         except OSError as exc:
             _log("SatFinder settings: %s" % exc)
 
     def move(self, satellite, step):
-        if not self.active:
+        if not self.active or self.testing:
             return
         self.sat = (self.sat + satellite) % len(self.groups)
         self.index = 0 if satellite else (self.index + step) % len(self.groups[self.sat][1])
@@ -211,7 +218,7 @@ class SatFinder(Screen):
         self.tune()
 
     def edit(self):
-        if self.active:
+        if self.active and not self.testing:
             self.editing = True
             self.silence()
             self.session.openWithCallback(self.edited, ManualTP, self.tp)
@@ -223,6 +230,45 @@ class SatFinder(Screen):
         elif tp:
             self.manual = tp
             self.tune()
+
+    def retune(self):
+        if not self.testing:
+            self.tune()
+
+    def test_signal(self):
+        if not self.active or self.testing or not self.targets:
+            return
+        self.before_test = self.tp, bool(self.manual)
+        self.testing = True
+        self.manual = None
+        self.results = {}
+        self.cursor = 0
+        self["key_red"].setText(_("Cancel"))
+        self["key_green"].setText("")
+        self["key_blue"].setText("")
+        self.next_target()
+
+    def next_target(self):
+        if self.cursor == len(self.targets):
+            self.timer.stop()
+            self.close(self.results)
+            return
+        sat, index = self.targets[self.cursor]
+        if sat != self.sat:
+            self.tuner = self.frontend = self.raw = None
+        self.sat, self.index = sat, index
+        self.cursor += 1
+        self.advance_at = None
+        self.tune()
+        self["hint"].setText("%s   %d / %d     •     %s: %d" % (
+            _("Test Signal"), self.cursor, len(self.targets), _("LOCKED"), sum(self.results.values())))
+        if not self.frontend:
+            # Unconfigured satellite: skip the rest of this group on the next tick.
+            while (self.unavailable and self.cursor < len(self.targets)
+                   and self.targets[self.cursor][0] == sat):
+                self.cursor += 1
+            self.advance_at = time.monotonic() + .5
+            self["hint"].setText(_("Tuner unavailable"))
 
     def display(self):
         orb, tps = self.groups[self.sat]
@@ -248,12 +294,14 @@ class SatFinder(Screen):
         self.silence()
         self.display()
         self._show_signal({})
+        self.unavailable = False
         try:
             if not self.tuner:
                 self.raw, self.frontend, self.tuner = allocate(self.tp.pos)
             self.tuner.tune(scanctrl.sat_transponder_tuple(self.tp))
             self.ready = time.monotonic() + .8
         except Exception as exc:
+            self.unavailable = self.raw is None
             self.tuner = self.frontend = self.raw = None
             self["sig_lock"].setText("--")
             self["hint"].setText(_("Tuner unavailable"))
@@ -288,6 +336,10 @@ class SatFinder(Screen):
         if now >= self.refresh_at:
             astracore.touch_scan_lock()
             self.refresh_at = now + 60
+        if self.testing and self.advance_at is not None:
+            if now >= self.advance_at:
+                self.next_target()
+            return
         if self.editing or not self.frontend or now < self.ready:
             return
         status = {}
@@ -301,6 +353,16 @@ class SatFinder(Screen):
         elif state:
             status.setdefault("tuner_locked", state == "LOCKED")
         self._show_signal(status)
+        if self.testing:
+            locked = bool(status.get("tuner_locked"))
+            if locked or now >= self.ready + 3.2:
+                self.results[signal_key(self.tp)] = locked
+                if not locked:
+                    self.silence()
+                    self.next_target()
+                    return
+                # Keep a successful reading visible long enough to see and hear.
+                self.advance_at = now + .5
         if not self.beep or not status.get("tuner_locked"):
             self.silence()
         elif now >= self.next_tone:

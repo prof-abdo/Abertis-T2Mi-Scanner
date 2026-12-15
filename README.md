@@ -80,10 +80,15 @@ with **Green** or manage transponders with **Blue**.
 
 ### SatFinder
 
-Open **MENU → SatFinder** or **Plugins → Abertis SatFinder**. Playback
+Press **Yellow → SatFinder** on the satellite selection screen. Playback
 pauses while the tuner measures the selected carrier. Left/right changes
-satellite, up/down changes transponder, and OK or green retunes. Selection
+satellite, up/down changes transponder, and OK retunes. Selection
 tunes automatically using the receiver's satellite configuration.
+
+**Green → Test Signal** checks the selected satellites (all if none are
+checked) with live meters. On completion, the scanner keeps only locked
+transponders. Exit cancels without applying partial results. Changing the
+satellite selection clears the filter.
 
 Blue opens **Manual TP** (MHz, kSym/s, H/V, FEC, DVB-S/S2, modulation,
 roll-off, pilot, MIS/PLS and T2-MI). Press green to try the settings

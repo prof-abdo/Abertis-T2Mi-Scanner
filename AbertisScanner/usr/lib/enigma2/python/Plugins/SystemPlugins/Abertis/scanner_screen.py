@@ -109,10 +109,15 @@ class SatSelection(object):
         return out
 
 
+def signal_key(tp):
+    return (tp.orb, tpdata.tp_key(tp), tp.is_id, tp.pls_mode, tp.pls_code,
+            tp.t2mi_plp_id, tp.t2mi_pid)
+
+
 def filter_locked_transponders(tps, locked_keys):
     if locked_keys is None:
         return list(tps)
-    return [tp for tp in tps if tpdata.tp_key(tp) in locked_keys]
+    return [tp for tp in tps if signal_key(tp) in locked_keys]
 
 
 def build_sat_rows(groups, selection, signal_summary=None):
@@ -284,7 +289,7 @@ def _restore_snapshot(folder):
 
 class AbertisMenuScreen(Screen):
     skin = ui.menu()
-    sections = ("About", "Version", "Language", "Update", "Scan & bouquets", "Restore", "SatFinder")
+    sections = ("About", "Version", "Language", "Update", "Scan & bouquets", "Restore")
     settings = (("deep", "Deep scan"), ("markers", "Markers"), ("alphabetic", "TV A-Z"),
                 ("separate_radio", "Separate radio"), ("keep_order", "Keep order"))
 
@@ -372,8 +377,7 @@ class AbertisMenuScreen(Screen):
                     _("Update now") + "\n\n" + _("Auto updates") + "   " +
                     _("ON" if updates.enabled() else "OFF"),
                     _("Deep scan") + "\n" + _("Markers") + "\nTV A–Z",
-                    _("Restore bouquets and playback?"),
-                    _("Live signal • Satellite and manual tuning"))[index]
+                    _("Restore bouquets and playback?"))[index]
         self["heading"].setText(heading)
         self["description"].setText(text)
 
@@ -393,9 +397,6 @@ class AbertisMenuScreen(Screen):
             if self.page == "Settings":
                 if index < 2:
                     self.session.open(MessageBox, self["description"].getText(), MessageBox.TYPE_INFO)
-                elif self.sections[index] == "SatFinder":
-                    from .satfinder import launch
-                    launch(self.session)
                 else:
                     self.show_page(self.sections[index])
             elif self.page == "Language":
@@ -503,9 +504,6 @@ class AbertisSatSelectScreen(Screen):
         self.selection = SatSelection(self.groups, checked=checked, auto=auto)
         self._signal_ok = None
         self._signal_summary = None
-        self._tester = None
-        self._tester_timer = None
-        self._tester_cleanup_registered = False
         self.rows = []
         self["hdr_title"] = Label("Abertis / T2Mi Scanner")
         self["session_badge"] = Label("")
@@ -526,7 +524,7 @@ class AbertisSatSelectScreen(Screen):
                 "ok": self._on_ok,
                 "cancel": self.close,
                 "green": self._on_scan,
-                "yellow": self._start_signal_test,
+                "yellow": self._open_finder,
                 "blue": self._on_manager,
                 "menu": self._menu,
                 "left": self._cycle_row,
@@ -540,7 +538,7 @@ class AbertisSatSelectScreen(Screen):
         self._menu_closed()
 
     def _menu(self):
-        if self._tester or self._sync_worker:
+        if self._sync_worker:
             self.session.open(MessageBox, _("Receiver busy. Try again later."), MessageBox.TYPE_INFO)
             return
         self.session.openWithCallback(self._menu_closed, AbertisMenuScreen)
@@ -552,7 +550,7 @@ class AbertisSatSelectScreen(Screen):
             if title:
                 self["col_%d" % offset].setText(_(title))
         for key, title in zip(("red", "green", "yellow", "blue"),
-                              ("Close", "Scan", "Test Signal", "TP Manager")):
+                              ("Close", "Scan", "SatFinder", "TP Manager")):
             self["key_" + key].setText(_(title))
         self._refresh()
 
@@ -568,6 +566,9 @@ class AbertisSatSelectScreen(Screen):
     def _reload_groups(self):
         self.groups = group_by_orb(self.transponders)
         self._by_orbit = dict(self.groups)
+        self._signal_ok = self._signal_summary = None
+        if hasattr(self, "selection"):
+            self.selection.groups = self.groups
 
     def _refresh(self):
         self.rows = build_sat_rows(
@@ -653,6 +654,7 @@ class AbertisSatSelectScreen(Screen):
         if row is None:
             return
         _label, kind, orb = row
+        self._signal_ok = self._signal_summary = None
         if kind == "sat":
             self.selection.toggle_orb(orb)
         elif kind == "auto":
@@ -667,6 +669,7 @@ class AbertisSatSelectScreen(Screen):
         self._refresh()
 
     def _on_toggle_all(self):
+        self._signal_ok = self._signal_summary = None
         if self.selection.auto:
             self.selection.auto = False
         self.selection.toggle_all_configured()
@@ -728,111 +731,38 @@ class AbertisSatSelectScreen(Screen):
         if isinstance(result, Transponder):
             self.session.open(AbertisScannerScreen, [result])
 
-    def _on_signal_progress(self, tp, index, total, locked, snr_pct):
-        try:
-            if locked is None:
-                text = _("Signal test %d/%d: %s — tuning...") % (
-                    index + 1, total, tp.name)
-            elif locked:
-                text = _("Signal test %d/%d: %s — LOCK SNR %d%%") % (
-                    index + 1, total, tp.name, snr_pct)
-            else:
-                text = _("Signal test %d/%d: %s — no lock (SNR %d%%)") % (
-                    index + 1, total, tp.name, snr_pct)
-            self["info_lbl"].setText(text)
-        except Exception:
-            pass
+    def _open_finder(self):
+        from .satfinder import launch
+        if self._sync_worker:
+            self.session.open(MessageBox, _("Receiver busy. Try again later."), MessageBox.TYPE_INFO)
+            return
+        row = self._current_row()
+        orb = row[2] if row and row[1] == "sat" else None
+        checked = set() if self.selection.auto else self.selection.checked
+        launch(self.session, self._finder_closed, self.groups, orb, checked)
 
-    def _start_signal_test(self):
-        if self._tester is not None and not self._tester.done:
+    def _finder_closed(self, results=None):
+        if results is None:
             return
-        tps = list(self.transponders) if self.selection.auto \
-            else self.selection.selected_transponders()
-        if not tps:
-            tps = list(self.transponders)
-        if not self._tester_cleanup_registered:
-            self.onClose.append(self._cleanup_tester)
-            self._tester_cleanup_registered = True
-        self._tester = scanctrl.SignalTester(
-            self.session, on_progress=self._on_signal_progress)
-        if not self._tester.start(tps):
-            error = self._tester.error or "frontend not available"
-            self._tester = None
-            self.session.open(
-                MessageBox,
-                _("Signal test failed:\n%s") % error,
-                MessageBox.TYPE_ERROR)
-            return
-        self._tester_timer = eTimer()
-        self._tester_timer.callback.append(self._poll_signal_test)
-        self._tester_timer.start(250, False)
-
-    def _poll_signal_test(self):
-        tester = self._tester
-        if tester is None:
-            return
-        tester.poll()
-        if not tester.done:
-            return
-        try:
-            self._tester_timer.stop()
-        except Exception:
-            pass
-        self._tester = None
-        if tester.cancelled:
-            return
-        if tester.error:
-            self.session.open(
-                MessageBox,
-                _("Signal test failed:\n%s") % tester.error,
-                MessageBox.TYPE_ERROR)
-            self._refresh()
-            return
-        if getattr(tester, "tune_failures", 0) and \
-                tester.tune_failures >= len(tester.results):
-            # Every tune raised (e.g. frontend rejected the parameters):
-            # not a no-signal result - keep the previous selection intact.
-            _log("signal test aborted: all tunes failed")
+        if not results:
             self.session.open(
                 MessageBox,
                 _("Signal test failed: tuner did not accept any frequency."),
                 MessageBox.TYPE_ERROR)
-            self._refresh()
             return
-        locked_keys = {key for key, (ok, _snr) in tester.results.items() if ok}
+        locked_keys = {key for key, ok in results.items() if ok}
         self._signal_ok = locked_keys
-        self._signal_summary = (len(locked_keys), len(tester.results))
-        orb_locked = {}
-        for tp in self.transponders:
-            if tpdata.tp_key(tp) in locked_keys:
-                orb_locked[tp.orb] = orb_locked.get(tp.orb, 0) + 1
-        self.selection.checked = {
-            orb for orb in self.selection.checked
-            if orb_locked.get(orb, 0) > 0}
+        self._signal_summary = (len(locked_keys), len(results))
+        self.selection.checked = {key[0] for key in locked_keys}
+        self.selection.auto = False
         _save_state(self.selection)
-        _log("signal test: locked=%d/%d checked_orbs=%s" % (
-            len(locked_keys), len(tester.results),
-            sorted(self.selection.checked)))
         self._refresh()
         self.session.open(
             MessageBox,
             _("Signal test finished:\n%d/%d transponders locked.\n"
               "Only locked TPs will be scanned.") % (
-                  len(locked_keys), len(tester.results)),
+                  len(locked_keys), len(results)),
             MessageBox.TYPE_INFO)
-
-    def _cleanup_tester(self):
-        try:
-            if self._tester_timer is not None:
-                self._tester_timer.stop()
-        except Exception:
-            pass
-        if getattr(self, "_tester", None) is not None:
-            try:
-                self._tester.cancel()
-            except Exception:
-                pass
-            self._tester = None
 
     def _on_sync_enosat(self):
         if self._sync_worker is not None and self._sync_worker.status == "running":

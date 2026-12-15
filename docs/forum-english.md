@@ -1,6 +1,6 @@
 [CENTER][SIZE=6][B]Abertis / T2Mi Scanner[/B][/SIZE]
 [SIZE=5]Scan Abertis, T2-MI & Multistream channels on OpenATV — Arabic, French, English and German UI[/SIZE]
-[SIZE=4]Version 1.5.18 — no OSCam, no ready-made channel lists[/SIZE][/CENTER]
+[SIZE=4]Version 1.5.19 — no OSCam, no ready-made channel lists[/SIZE][/CENTER]
 
 [B]Hello everyone,[/B]
 
@@ -72,7 +72,7 @@ The plugin performs the scan itself, reads channel names exactly as broadcast in
 [LIST]
 [*]Enigma2 receiver running OpenATV or a compatible OE-A image.
 [*]Root access and an internet connection during installation.
-[*]ARM 32-bit and ARM64 receivers are supported. Version 1.5.18 bundles a complete private Astra SM runtime for 32-bit ARM (BISS/T2-MI and its libraries), so no image `astra-sm` package is needed. MIPS uses the matching `astra-sm` files from the image feed.
+[*]ARM 32-bit and ARM64 receivers are supported. Version 1.5.19 bundles a complete private Astra SM runtime for 32-bit ARM (BISS/T2-MI and its libraries), so no image `astra-sm` package is needed. MIPS uses the matching `astra-sm` files from the image feed.
 [*]Tested on a [B]Dreambox Two[/B] with [B]OpenATV 8.1 beta[/B] (ARM64).
 [/LIST]
 
@@ -103,11 +103,11 @@ https://github.com/prof-abdo/Abertis-T2Mi-Scanner/releases/latest
 [*]Install it as root, replacing the filename with your version:
 [/LIST]
 
-[CODE]opkg install /tmp/enigma2-plugin-systemplugins-abertisscanner_1.5.18_all.ipk[/CODE]
+[CODE]opkg install /tmp/enigma2-plugin-systemplugins-abertisscanner_1.5.19_all.ipk[/CODE]
 
 From a USB stick:
 
-[CODE]opkg install /media/usb/enigma2-plugin-systemplugins-abertisscanner_1.5.18_all.ipk[/CODE]
+[CODE]opkg install /media/usb/enigma2-plugin-systemplugins-abertisscanner_1.5.19_all.ipk[/CODE]
 
 [B]Method 3 — Image local installer (image dependent):[/B]
 
@@ -127,7 +127,7 @@ From a USB stick:
 
 [B]Optional checksum check:[/B]
 
-[CODE]sha256sum /tmp/enigma2-plugin-systemplugins-abertisscanner_1.5.18_all.ipk[/CODE]
+[CODE]sha256sum /tmp/enigma2-plugin-systemplugins-abertisscanner_1.5.19_all.ipk[/CODE]
 
 Compare the result with the digest published on the release page.
 
@@ -173,7 +173,7 @@ Compare the result with the digest published on the release page.
 [LIST]
 [*]Red: Close
 [*]Green: Scan
-[*]Yellow: Test Signal
+[*]Yellow: SatFinder → Green: Test Signal
 [*]Blue: TP Manager
 [*]MENU: Settings
 [/LIST]
@@ -268,7 +268,7 @@ Check the internet connection and confirm that Auto updates is ON under MENU →
 [SIZE=5][B]Changelog highlights[/B][/SIZE]
 
 [LIST]
-[*][B]1.5.18:[/B] MENU → SatFinder or Plugins → Abertis SatFinder. Left/right selects a satellite, up/down tunes a transponder. Blue opens manual tuning without modifying the catalog. Live SNR, AGC (~ means estimated) and lock. Yellow toggles the optional beep (off by default); it speeds up with SNR while locked. Exit returns to playback.
+[*][B]1.5.19:[/B] Yellow opens SatFinder with live SNR, AGC (~ means estimated) and lock. Green tests selected satellites and filters the scan to locked transponders. Left/right selects a satellite, up/down tunes a transponder. Blue opens manual tuning without modifying the catalog. Yellow toggles the optional beep (off by default).
 [*][B]1.5.17:[/B] reduced peak memory use on 32-bit receivers: two concurrent inputs, one ffprobe at a time and automatic probe skipping when available memory is low.
 [*][B]1.5.16:[/B] fix "radio channels only" on 32-bit ARM images (Vu+ Zero 4K, Zgemma H9S, Uno SE and others): the plugin now bundles its own complete Astra SM runtime with BISS, T2-MI and private libraries instead of relying on the old image-feed astra-sm build without BISS decryption.
 [*][B]1.5.15:[/B] correct the Megogo transponder to 12073 H 30000 2/3 T2-MI PLP 0 (PID 4096) and retire the wrong 12072 entry automatically.

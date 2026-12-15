@@ -112,11 +112,6 @@ def menu_scanner(menuid, **kwargs):
     return []
 
 
-def open_satfinder(session, **kwargs):
-    from .satfinder import launch
-    launch(session)
-
-
 def Plugins(**kwargs):
     return [
         PluginDescriptor(
@@ -143,13 +138,6 @@ def Plugins(**kwargs):
             where=PluginDescriptor.WHERE_PLUGINMENU,
             icon="plugin.png",
             fnc=open_scanner,
-        ),
-        PluginDescriptor(
-            name="Abertis SatFinder",
-            description="SNR / AGC / Lock • Abertis, T2-MI, MIS, DVB-S/S2",
-            where=PluginDescriptor.WHERE_PLUGINMENU,
-            icon="plugin.png",
-            fnc=open_satfinder,
         ),
     ]
 

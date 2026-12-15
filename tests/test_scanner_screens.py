@@ -299,7 +299,7 @@ class TestScreens(unittest.TestCase):
             screen = self.screen_mod.AbertisSatSelectScreen(session)
             screen._menu()
             menu = session.opened[-1][0](session)
-            self.assertEqual(len(menu["items"]._list), 7)
+            self.assertEqual(len(menu["items"]._list), 6)
             for index, (code, label) in enumerate(zip(("EN", "FR", "AR", "DE"),
                                                      ("Close", "Fermer", "إغلاق", "Schließen"))):
                 menu["items"].setCurrentIndex(2)
@@ -815,7 +815,7 @@ class TestScreens(unittest.TestCase):
         from Abertis import tpdata as _tp
         _version, tps = _tp.load_transponders(
             str(SHARE / "abertis_transponders.json"))
-        locked = {_tp.tp_key(tps[0])}
+        locked = {self.screen_mod.signal_key(tps[0])}
         filtered = self.screen_mod.filter_locked_transponders(tps, locked)
         self.assertEqual(filtered, [tps[0]])
         self.assertEqual(
@@ -1054,17 +1054,59 @@ class TestScreens(unittest.TestCase):
             self.assertNotIn("selectionDia", cls.skin)
             self.assertNotIn("cornerDia", cls.skin)
 
-    def test_finder_menu_blocks_recording(self):
+    def test_finder_yellow_blocks_recording(self):
         session = FakeSession()
         menu = self.screen_mod.AbertisMenuScreen(session)
-        self.assertIn("SatFinder", menu.sections)
-        menu["items"].setCurrentIndex(menu.sections.index("SatFinder"))
+        self.assertNotIn("SatFinder", menu.sections)
+        selector = self.screen_mod.AbertisSatSelectScreen(session)
+        self.assertIn("SatFinder", selector["key_yellow"].text)
+        yellow = selector["actions"].actions["yellow"]
         session.nav.getRecordings = lambda: [1]
-        menu.select()
+        yellow()
         self.assertIs(session.opened[-1][0], FakeMessageBox)
         session.nav.getRecordings = lambda: []
-        menu.select()
+        yellow()
         self.assertEqual(session.opened[-1][0].__name__, "SatFinder")
+
+    def test_finder_green_tests_selection_and_filters_scan(self):
+        from unittest.mock import Mock, patch
+        from Abertis import satfinder as sf
+        session = FakeSession()
+        selector = self.screen_mod.AbertisSatSelectScreen(session)
+        orb, tps = next((o, ts[:2]) for o, ts in selector.groups if len(ts) >= 2)
+        selector.selection.checked = {orb}
+        selector.groups = [(orb, tps)]
+        selector.selection.groups = selector.groups
+        selector["actions"].actions["yellow"]()
+        cls, args, kwargs = session.opened[-1]
+        frontend = Mock()
+        status = {"tuner_locked": True, "tuner_signal_quality": 49152}
+        frontend.getFrontendStatus.side_effect = lambda out: out.update(status)
+        with tempfile.TemporaryDirectory() as folder, patch.multiple(
+                self.config, BASE_DIR=folder, SCAN_LOCK=folder+"/lock"), \
+                patch.object(sf, "allocate", return_value=(object(), frontend, Mock())), \
+                patch.object(sf.scanctrl, "sat_transponder_tuple", side_effect=lambda tp: tp), \
+                patch.object(sf.time, "monotonic", return_value=10) as clock:
+            finder = cls(session, *args, **kwargs)
+            finder.start()
+            finder["actions"].actions["green"]()
+            self.assertEqual(finder.tp, tps[0])
+            clock.return_value = 11
+            finder.poll()
+            self.assertIn("75%", finder["sig_snr"].text)
+            clock.return_value = 11.6
+            finder.poll()
+            self.assertEqual(finder.tp, tps[1])
+            status["tuner_locked"] = False
+            clock.return_value = 16
+            finder.poll()
+            finder.finish()
+            selector._finder_closed(finder.closed_with)
+            self.assertEqual(selector._signal_summary, (1, 2))
+            selector._on_scan()
+            self.assertEqual(session.opened[-1][1][0], tps[:1])
+            selector._on_toggle_all()
+            self.assertIsNone(selector._signal_ok)
 
     def test_finder_live_retune_audio_and_restore(self):
         from unittest.mock import Mock, patch

@@ -41,8 +41,7 @@ def tr(text):
 
 # English key: French, Arabic, German. Keep channel names and DVB codes intact.
 STRINGS = {
-    "SatFinder": ("SatFinder", "SatFinder • ضبط الإشارة", "SatFinder"),
-    "Live signal • Satellite and manual tuning": ("Signal en direct • Satellite et réglage manuel", "قياس مباشر للإشارة مع اختيار القمر وإدخال التردد يدوياً", "Live-Signal • Satellit und manuelle Abstimmung"),
+    "SatFinder": ("SatFinder", "SatFinder • الإشارة", "SatFinder"),
     "Manual TP": ("TP manuel", "تردد يدوي", "Manueller TP"),
     "Tune": ("Accorder", "ضبط", "Abstimmen"),
     "Beep": ("Bip", "تنبيه صوتي", "Signalton"),
