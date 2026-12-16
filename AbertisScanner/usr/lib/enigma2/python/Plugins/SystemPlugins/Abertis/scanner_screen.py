@@ -1722,7 +1722,7 @@ class AbertisScannerScreen(Screen):
                 job["tp"], job["scanned"], _load_pnr(),
                 tpdata.load_fallback_feeds(), keys_mod.read_softcam_keys())
             if job["tp"].kind in ("mis", "dvb") or (
-                    job["tp"].kind == "t2mi" and builder._has_native_inner(native)):
+                    job["tp"].kind == "t2mi" and builder._has_native_inner(native, feeds)):
                 extracted = builder.ExtractResult(native=list(job["scanned"])
                                                   if job["tp"].kind == "mis"
                                                   else native)
@@ -1757,14 +1757,13 @@ class AbertisScannerScreen(Screen):
                 extracted.errors.append(str(self.worker.error or "extract failed"))
             else:
                 extracted = self.worker.result
-                # Native part was decided before extraction for t2mi/mis;
-                # extract_tp (used when scanned preset) already includes it.
-                if job["tp"] is not None and not extracted.native:
-                    _feeds, native = builder.build_feeds_for_tp(
-                        job["tp"], job.get("scanned") or [], _load_pnr(),
-                        tpdata.load_fallback_feeds(),
-                        keys_mod.read_softcam_keys())
-                    extracted.native = native
+            # Keep ordinary services even when the mixed mux worker failed.
+            if job["tp"] is not None and not extracted.native:
+                _feeds, native = builder.build_feeds_for_tp(
+                    job["tp"], job.get("scanned") or [], _load_pnr(),
+                    tpdata.load_fallback_feeds(),
+                    keys_mod.read_softcam_keys())
+                extracted.native = native
             self.worker = None
             if (job.pop("fast", False) and not extracted.services
                     and not self.cancel_event.is_set()):

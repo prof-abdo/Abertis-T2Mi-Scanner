@@ -135,6 +135,15 @@ def build_feeds_for_tp(tp, scanned, pnr, fallback, cw_by_sid):
             continue
         # t2mi: data services are the carriers, everything else native
         if _is_data_service(parsed):
+            # SES Ukraine carries ordinary TV alongside two direct T2-MI
+            # services. SID 800 carries 4096; SID 801 carries 4097.
+            if (tp.orb == 48 and tp.freq_khz == 12073000 and tp.pol == "H"
+                    and (parsed["onid"], parsed["tsid"]) == (85, 4219)):
+                pid = {800: 4096, 801: 4097}.get(parsed["sid"])
+                if pid in tp.pids and pid == tp.t2mi_pid and not feeds:
+                    feed = _make_feed(tp, parsed, pid, name, {}, {})
+                    feeds.append(replace(feed, direct_t2mi=True, plp=tp.t2mi_plp_id))
+                continue
             carriers.append((name, ref, parsed, None))
         else:
             native.append((name, ref))
@@ -198,7 +207,9 @@ def _regional_service(service, feed, pnr):
     return service
 
 
-def _has_native_inner(native):
+def _has_native_inner(native, feeds=()):
+    if any(feed.direct_t2mi for feed in feeds):
+        return False
     for _name, ref in native:
         parsed = parse_ref(ref)
         if parsed is not None and bouquet_mod.is_content_type(parsed["type"]):
@@ -546,7 +557,7 @@ def extract_tp(tp, scanned, pnr, fallback, cw_by_sid, **kwargs):
             tp.name, tp.kind.upper(), len(result.native)))
         return result
     feeds, native = build_feeds_for_tp(tp, scanned, pnr, fallback, cw_by_sid)
-    if tp.kind == "t2mi" and _has_native_inner(native):
+    if tp.kind == "t2mi" and _has_native_inner(native, feeds):
         result.native = native
         _log("tp %s: OE-A delivered native T2-MI inner services=%d" % (
             tp.name, len(native)))

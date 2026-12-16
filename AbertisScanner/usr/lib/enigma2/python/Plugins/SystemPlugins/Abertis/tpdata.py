@@ -253,6 +253,7 @@ class Feed:
     # Extraction mode that actually worked for this feed: False = plain
     # passthrough, True = BISS on the streamserver input, None = not probed.
     use_biss: bool = None
+    direct_t2mi: bool = False
 
     @property
     def ref(self):

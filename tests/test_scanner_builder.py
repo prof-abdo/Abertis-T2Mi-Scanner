@@ -207,6 +207,27 @@ class TestExtractTp(unittest.TestCase):
         self.assertEqual(result.feeds_ok, [2270])
         self.assertEqual(len(result.services), 1)
 
+    def test_rrt_mixed_mux_keeps_tv_and_decapsulates_only_pid_4096(self):
+        tp = self.tps[12073000]
+        native = [("Outer TV", "1:0:19:196E:107B:55:302F29:0:0:0:")]
+        scanned = native + [("Service 801", "1:0:C:321:107B:55:302F29:0:0:0:"),
+                            ("MX", "1:0:C:320:107B:55:302F29:0:0:0:")]
+        result = builder.extract_tp(tp, scanned, self.pnr, self.fallback, {},
+                                    **self._kwargs())
+        self.assertEqual(result.native, native)
+        self.assertEqual([(f.sid, f.pid, f.plp) for _, f in result.services],
+                         [(800, 4096, 0)])
+        conf = Path(self.conf).read_text()
+        self.assertIn('input = "http://localhost:8001/1:0:1:320:107B:55:302F29:0:0:0:"', conf)
+        self.assertIn("pid = 4096", conf)
+        self.assertNotIn('format = "pipe"', conf)
+
+    def test_rrt_other_carrier_is_not_relabelled_as_pid_4096(self):
+        feeds, _ = builder.build_feeds_for_tp(
+            self.tps[12073000], [("Data", "1:0:C:321:107B:55:302F29:0:0:0:")],
+            self.pnr, self.fallback, {})
+        self.assertEqual(feeds, [])
+
     def test_t2mi_native_inner_passthrough(self):
         tp = [t for t in self.tp_list
               if t.freq_khz == 12149000 and t.is_id == 90][0]
