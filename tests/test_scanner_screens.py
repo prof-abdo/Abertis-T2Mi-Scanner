@@ -590,6 +590,32 @@ class TestScreens(unittest.TestCase):
                 self.assertEqual(extract.call_args.args[0], [bad])
                 self.assertIn(301, s.ok_feeds)
 
+    def test_repeated_exit_after_save_does_not_discard_bouquet(self):
+        from unittest.mock import Mock, patch
+        m = self.screen_mod
+        tp = m.tpdata.load_transponders(self.config.TP_JSON)[1][0]
+        with tempfile.TemporaryDirectory() as folder, patch.multiple(
+                m.config, BASE_DIR=folder, BOUQUET_DIR=folder, MANIFEST=folder+"/manifest.json",
+                BOUQUETS_TV=folder+"/bouquets.tv", ASTRA_CONF=folder+"/astra.conf"), \
+                patch.object(m, "Worker") as worker, patch.object(m.e2, "reload_services"), \
+                patch.object(m.astracore, "clear_scan_lock"):
+            Path(m.config.BOUQUETS_TV).write_text("")
+            s = m.AbertisScannerScreen(FakeSession(), [tp])
+            s._finish_job(s.jobs[0], m.builder.ExtractResult(
+                native=[("Outer TV", "1:0:1:1:2:3:0:0:0:0:")],
+                feeds=[Mock(pid=4096)], feeds_ok=[4096]))
+            s._finish()
+            s._review_choice("save")
+            self.assertEqual(s.phase, "finalize")
+            s._on_cancel()
+            s._on_cancel()
+            worker.return_value.status = "done"
+            worker.return_value.result = True
+            s._poll_inner()
+            tv = Path(folder) / m.config.bouquet_filename(tp.orb)
+            self.assertTrue(tv.exists())
+            self.assertIn("#DESCRIPTION Outer TV", tv.read_text())
+
     def test_scan_options_and_three_backups(self):
         from unittest.mock import patch
         m = self.screen_mod

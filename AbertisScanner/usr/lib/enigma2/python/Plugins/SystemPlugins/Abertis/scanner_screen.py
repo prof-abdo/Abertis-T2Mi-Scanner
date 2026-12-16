@@ -1209,6 +1209,9 @@ class AbertisScannerScreen(Screen):
         self._next_job()
 
     def _on_cancel(self):
+        # EXIT after Save must not roll back the bouquet while Astra starts.
+        if self.approved and self.phase == "finalize":
+            return
         self.cancel_event.set()
         if self.phase in ("extract", "finalize") and self.worker is not None:
             return
