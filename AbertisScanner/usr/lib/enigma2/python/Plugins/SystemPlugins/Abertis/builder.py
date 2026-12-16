@@ -141,7 +141,7 @@ def build_feeds_for_tp(tp, scanned, pnr, fallback, cw_by_sid):
                     and (parsed["onid"], parsed["tsid"]) == (85, 4219)):
                 pid = {800: 4096, 801: 4097}.get(parsed["sid"])
                 if pid in tp.pids and pid == tp.t2mi_pid and not feeds:
-                    feed = _make_feed(tp, parsed, pid, name, {}, {})
+                    feed = _make_feed(tp, parsed, pid, name, cw_by_sid, {})
                     feeds.append(replace(feed, direct_t2mi=True, plp=tp.t2mi_plp_id))
                 continue
             carriers.append((name, ref, parsed, None))

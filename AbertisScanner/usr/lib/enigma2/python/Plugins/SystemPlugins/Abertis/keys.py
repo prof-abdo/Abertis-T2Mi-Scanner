@@ -75,7 +75,8 @@ def read_softcam_keys(config_dir=None):
     installed and the key only lives in /var/keys or oscam-emu.
     """
     from .tpdata import load_fallback_feeds
-    carrier_pids = {}
+    # RRT on Astra 4A is a direct T2-MI input, outside the fallback table.
+    carrier_pids = {800: {4096}}
     for pid, item in load_fallback_feeds().items():
         if item.get("sid") is not None:
             carrier_pids.setdefault(int(item["sid"]), set()).add(pid)

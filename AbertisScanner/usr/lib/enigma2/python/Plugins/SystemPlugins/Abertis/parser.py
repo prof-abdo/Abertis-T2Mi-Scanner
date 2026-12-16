@@ -190,6 +190,13 @@ def _parse_pmt(section):
     return pnr, pcr, streams
 
 
+def _sdt_text(value):
+    # DVB Annex A: selector 0x01 is ISO-8859-5 (Cyrillic).
+    if value.startswith(b"\x01"):
+        return value[1:].decode("iso8859_5").strip()
+    return value.decode("latin-1").strip()
+
+
 def _parse_sdt(section):
     if len(section) < 11 or section[0] not in (0x42, 0x46):
         return None
@@ -214,8 +221,8 @@ def _parse_sdt(section):
                 name = value[3 + plen:3 + plen + nlen]
                 services[sid] = (
                     stype,
-                    provider.decode("latin-1", "replace").strip(),
-                    name.decode("latin-1", "replace").strip(),
+                    _sdt_text(provider),
+                    _sdt_text(name),
                 )
             j += 2 + length
         i = end

@@ -222,6 +222,19 @@ class TestExtractTp(unittest.TestCase):
         self.assertIn("pid = 4096", conf)
         self.assertNotIn('format = "pipe"', conf)
 
+    def test_rrt_reads_matching_softcam_key_for_direct_input(self):
+        from unittest.mock import patch
+        from Abertis import keys, astracore
+        Path(self.dir, "SoftCam.Key").write_text(
+            "F 03201000 00 010203060405060F\nF 03201001 00 AAAAAAAAAAAAAAAA\n")
+        with patch.object(keys, "active_oscam", return_value=None), \
+                patch.object(keys, "SOFTCAM_DIRS", ()):
+            cw = keys.read_softcam_keys(self.dir)
+        feeds, _ = builder.build_feeds_for_tp(
+            self.tps[12073000], [("MX", "1:0:C:320:107B:55:302F29:0:0:0:")],
+            self.pnr, self.fallback, cw)
+        self.assertIn("#biss=010203060405060F", astracore.build_conf(feeds))
+
     def test_rrt_other_carrier_is_not_relabelled_as_pid_4096(self):
         feeds, _ = builder.build_feeds_for_tp(
             self.tps[12073000], [("Data", "1:0:C:321:107B:55:302F29:0:0:0:")],
@@ -779,6 +792,15 @@ def _sdt_section(services, tsid=0x2D85, onid=0x012D):
 
 
 class TestParserCodecs(unittest.TestCase):
+    def test_sdt_dvb_cyrillic_and_unmarked_latin(self):
+        section = _sdt_section([
+            (1, 1, b"\x01\xd0", b"\x01\xc1\xdf\xde\xe0\xe2"),
+            (2, 1, b"TV", b"Caf\xe9"),
+        ])
+        services = parser._parse_sdt(section)[2]
+        self.assertEqual(services[1], (1, "а", "Спорт"))
+        self.assertEqual(services[2], (1, "TV", "Café"))
+
     def test_capture_stops_only_after_all_programs_have_live_media(self):
         class Capture(io.BytesIO):
             def close(self):
