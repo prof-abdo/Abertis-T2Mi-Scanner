@@ -1290,6 +1290,18 @@ class TestScreens(unittest.TestCase):
         self.assertEqual((saved.orb, saved.pos), (-70, 3530))
         self.assertEqual(saved.name, "7.0W 11302 H")
 
+    def test_editor_openpli_satellites_available_offline(self):
+        from unittest.mock import patch
+        m = self.screen_mod
+        with patch.object(m.tpdata, "_receiver_satellites", return_value=[]), \
+                patch.object(m.config, "SHARE_DIR", str(SHARE)):
+            choices = dict(m.tpdata.satellite_choices([], -300))
+        self.assertGreaterEqual(len(choices), 209)
+        self.assertIn("Nilesat", choices["-70"])
+        self.assertIn("Astra 4A", choices["48"])
+        self.assertIn("Ku-band Intelsat 18", choices["1800"])
+        self.assertIn("C-band Intelsat 18", choices["-1799"])
+
     def test_editor_keeps_custom_orbit_missing_from_receiver(self):
         m = self.screen_mod
         tp = m.tpdata.load_transponders(self.config.TP_JSON)[1][0]

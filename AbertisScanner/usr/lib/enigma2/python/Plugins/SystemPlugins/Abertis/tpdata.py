@@ -180,10 +180,21 @@ def _receiver_satellites():
 
 def satellite_choices(transponders, current):
     """Enigma2 selection IDs use the catalog's signed tenths of a degree."""
-    names = dict(SAT_NAMES)
+    names = {orb: "%s %s" % (config.orbital_str(orb), name)
+             for orb, name in SAT_NAMES.items()}
+    try:
+        path = os.path.join(config.SHARE_DIR, "openpli_satellites.json")
+        with open(path, encoding="utf-8") as source:
+            for position, label in json.load(source)["satellites"].items():
+                orb = int(position)
+                # OpenPLi uses distinct tuner IDs for some co-located bands.
+                # Keep the published label rather than rounding the ID.
+                names[orb - 3600 if orb > 1800 else orb] = label
+    except (OSError, ValueError, KeyError):
+        pass
     for tp in transponders:
-        names.setdefault(tp.orb, "")
-    names.setdefault(current, "")
+        names.setdefault(tp.orb, config.orbital_str(tp.orb))
+    names.setdefault(current, config.orbital_str(current))
     for position, label in _receiver_satellites():
         try:
             orb = int(position)
@@ -194,11 +205,11 @@ def satellite_choices(transponders, current):
         if orb > 1800:  # Enigma2 represents 7.0W as 3530.
             orb -= 3600
         # Some satellite lists prefix the name with an index and orbit.
-        name = re.sub(r"^\s*(?:\(\d+\)\s*)?(?:\d+(?:[.,]\d+)?\s*°?\s*[EW]\b\s*)?",
-                      "", label or "", flags=re.I).strip()
-        names[orb] = name or names.get(orb, "")
-    return [(str(orb), ("%s %s" % (config.orbital_str(orb), names[orb])).strip())
-            for orb in sorted(names)]
+        name = re.sub(r"^\s*\(\d+\)\s*", "", label or "").strip()
+        if name and not re.match(r"^\d+(?:[.,]\d+)?\s*°?\s*[EW]\b", name, re.I):
+            name = "%s %s" % (config.orbital_str(orb), name)
+        names[orb] = name or names.get(orb, config.orbital_str(orb))
+    return [(str(orb), names[orb]) for orb in sorted(names)]
 
 
 def tp_key(tp):

@@ -70,6 +70,7 @@ class TestScannerPackage(unittest.TestCase):
         self.assertIn("usr/share/abertisscanner/astra-sm/OPENVISION-ARM.json", names)
         self.assertIn("etc/init.d/astra-abertisscanner", names)
         self.assertIn("usr/share/abertisscanner/abertis_transponders.json", names)
+        self.assertIn("usr/share/abertisscanner/openpli_satellites.json", names)
         self.assertIn("usr/share/abertisscanner/abertis_pnr.conf", names)
         self.assertIn("usr/share/abertisscanner/fallback_feeds.json", names)
         self.assertNotIn("usr/lib/enigma2/python/Plugins/SystemPlugins/Abertis/scanner.so", names)
