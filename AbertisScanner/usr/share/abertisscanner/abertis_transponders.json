@@ -1,5 +1,5 @@
 {
-  "version": 12,
+  "version": 13,
   "transponders": [
     {
       "name": "30.0W 11222 H - RGE1 / RGE2 / RTVE",
@@ -852,6 +852,60 @@
       "pids": [
         0
       ]
+    },
+    {
+      "name": "9.0E 12226.40 V - Italy MIS (ISI 14)",
+      "orb": 90,
+      "freq_khz": 12226400,
+      "pol": "V",
+      "sr": 31400000,
+      "fec": "2/3",
+      "sys": "DVB-S2",
+      "mod": "16APSK",
+      "rolloff": 0,
+      "pilot": 2,
+      "is_id": 14,
+      "pls_mode": "Gold",
+      "pls_code": 262140,
+      "biss": false,
+      "mode": "mis",
+      "pids": []
+    },
+    {
+      "name": "9.0E 12303.10 V - Italy MIS (ISI 15)",
+      "orb": 90,
+      "freq_khz": 12303100,
+      "pol": "V",
+      "sr": 31400000,
+      "fec": "8/9",
+      "sys": "DVB-S2",
+      "mod": "8PSK",
+      "rolloff": 0,
+      "pilot": 2,
+      "is_id": 15,
+      "pls_mode": "Gold",
+      "pls_code": 262140,
+      "biss": false,
+      "mode": "mis",
+      "pids": []
+    },
+    {
+      "name": "9.0E 12466.10 V - Italy MIS (ISI 17)",
+      "orb": 90,
+      "freq_khz": 12466100,
+      "pol": "V",
+      "sr": 41950000,
+      "fec": "2/3",
+      "sys": "DVB-S2",
+      "mod": "16APSK",
+      "rolloff": 0,
+      "pilot": 2,
+      "is_id": 17,
+      "pls_mode": "Gold",
+      "pls_code": 262140,
+      "biss": false,
+      "mode": "mis",
+      "pids": []
     }
   ]
 }

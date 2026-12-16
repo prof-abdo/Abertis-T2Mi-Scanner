@@ -15,6 +15,8 @@ class FakeParm(object):
     System_DVB_S2 = 1
     Modulation_QPSK = 0
     Modulation_8PSK = 2
+    Modulation_16APSK = 4
+    FEC_8_9 = 6
     Polarisation_Horizontal = 0
     Polarisation_Vertical = 1
     Inversion_Unknown = 2
@@ -157,6 +159,16 @@ class TestParmBuilding(unittest.TestCase):
             if tp.freq_khz == freq and (is_id is None or tp.is_id == is_id):
                 return tp
         raise AssertionError("tp not found")
+
+    def test_italian_mis_tuner_parameters(self):
+        streams = [t for t in self.tps if t.orb == 90 and t.kind == "mis"]
+        self.assertEqual([t.is_id for t in streams], [14, 15, 17])
+        for tp, freq, sr, fec, mod in zip(streams, [12226.4, 12303.1, 12466.1],
+                [31400, 31400, 41950], [4, 6, 4], [4, 2, 4]):
+            params = scanctrl.sat_transponder_tuple(tp, FakeParm)
+            self.assertEqual(params[:4], (freq, sr, FakeParm.Polarisation_Vertical, fec))
+            self.assertEqual(params[5:8], (90, FakeParm.System_DVB_S2, mod))
+            self.assertEqual(params[10:14], (tp.is_id, FakeParm.PLS_Gold, 262140, -1))
 
     def test_megogo_tuner_parameters(self):
         tp = next(t for t in self.tps if t.orb == 48 and t.freq_khz == 12073000)

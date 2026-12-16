@@ -243,6 +243,14 @@ def ensure_data_files():
 RETIRED = {(48, 12072000, "H")}
 
 
+def _catalog_key(tp):
+    if tp.kind == "mis":
+        # Manual entries often use whole MHz. Keep distinct streams on the
+        # same carrier and don't confuse them with co-located T2-MI feeds.
+        return (tp.orb, (tp.freq_khz + 500) // 1000, tp.pol, tp.sr, tp.is_id)
+    return (tp.orb, tp.freq_khz, tp.pol)
+
+
 def merge_defaults(live_path=None, default_path=None):
     """Merge new entries and targeted corrections once per catalog upgrade."""
     live_path = live_path or config.TP_JSON
@@ -265,9 +273,8 @@ def merge_defaults(live_path=None, default_path=None):
                     and tp.sys == "DVB-S2" and tp.mod == "8PSK"
                     and (tp.rolloff, tp.pilot) == (0, 2)):
                 tp.rolloff, tp.pilot = 1, 1  # 0.20, On
-    known = {(tp.orb, int(tp.freq_khz), tp.pol) for tp in live}
-    added = [tp for tp in shipped
-             if (tp.orb, int(tp.freq_khz), tp.pol) not in known]
+    known = {_catalog_key(tp) for tp in live}
+    added = [tp for tp in shipped if _catalog_key(tp) not in known]
     save_transponders(live_path, default_version, live + added)
     return added
 

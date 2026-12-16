@@ -1030,14 +1030,14 @@ class TestScreens(unittest.TestCase):
             str(SHARE / "abertis_transponders.json"))
         groups = tpdata.group_by_orb(tps)
         selection = self.screen_mod.SatSelection(groups)
-        self.assertEqual(len(selection.selected_transponders()), 41)
+        self.assertEqual(len(selection.selected_transponders()), len(tps))
         self.assertFalse(selection.toggle_orb(-300))
-        self.assertEqual(len(selection.selected_transponders()), 29)
+        self.assertCountEqual(selection.selected_transponders(), [t for t in tps if t.orb != -300])
         self.assertTrue(selection.toggle_orb(-300))
         selection.toggle_all_configured()
         self.assertEqual(selection.selected_transponders(), [])
         selection.toggle_all_configured()
-        self.assertEqual(len(selection.selected_transponders()), 41)
+        self.assertEqual(len(selection.selected_transponders()), len(tps))
 
     def test_sat_rows(self):
         from Abertis import tpdata
@@ -1064,8 +1064,8 @@ class TestScreens(unittest.TestCase):
 
     def test_manager_screen_instantiates(self):
         screen = self.screen_mod.AbertisTpManagerScreen(FakeSession())
-        self.assertEqual(len(screen.transponders), 41)
-        self.assertEqual(len(screen["tp_list"]._list), 41)
+        self.assertEqual(len(screen.transponders), 44)
+        self.assertEqual(len(screen["tp_list"]._list), 44)
 
     def test_skins_are_well_formed_xml(self):
         import xml.etree.ElementTree as ET

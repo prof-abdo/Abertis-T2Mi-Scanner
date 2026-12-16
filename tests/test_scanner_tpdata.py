@@ -20,8 +20,8 @@ class TestTransponders(unittest.TestCase):
             str(SHARE / "abertis_transponders.json"))
 
     def test_shipped_catalog_shape(self):
-        self.assertEqual(self.version, 12)
-        self.assertEqual(len(self.tps), 41)
+        self.assertEqual(self.version, 13)
+        self.assertEqual(len(self.tps), 44)
         self.assertEqual(sum(1 for tp in self.tps if tp.biss), 20)
         self.assertEqual(sum(1 for tp in self.tps if tp.orb == -300), 12)
         megogo = [tp for tp in self.tps if int(tp.freq_khz) == 12073000]
@@ -80,6 +80,23 @@ class TestTransponders(unittest.TestCase):
             self.assertEqual([tp.name for tp in tps], ["new"])
             self.assertEqual(tpdata.merge_defaults(live, shipped), [])
 
+    def test_italian_mis_upgrade_keeps_ukrainian_streams_and_manual_entry(self):
+        shipped = str(SHARE / "abertis_transponders.json")
+        old = [tp for tp in self.tps if not (tp.orb == 90 and tp.kind == "mis")]
+        custom = tpdata.Transponder.from_dict(dict(
+            name="My Italy", orb=90, freq_khz=12226000, pol="V", sr=31400000,
+            mode="mis", is_id=14, pls_mode="Gold", pls_code=262140, fec="2/3"))
+        with tempfile.TemporaryDirectory() as tmp:
+            live = str(Path(tmp) / "tp.json")
+            tpdata.save_transponders(live, 12, old + [custom])
+            added = tpdata.merge_defaults(live, shipped)
+            self.assertEqual([tp.is_id for tp in added], [15, 17])
+            version, saved = tpdata.load_transponders(live)
+            self.assertEqual((version, len(saved)), (13, 44))
+            self.assertEqual([tp.to_dict() for tp in saved[:-2]],
+                             [tp.to_dict() for tp in old + [custom]])
+            self.assertEqual(tpdata.merge_defaults(live, shipped), [])
+
     def test_megogo_upgrade_preserves_custom_settings_and_order(self):
         shipped = str(SHARE / "abertis_transponders.json")
         old = next(t.to_dict() for t in self.tps if t.freq_khz == 12073000)
@@ -91,7 +108,7 @@ class TestTransponders(unittest.TestCase):
             Path(live).write_text(json.dumps({"version": 11, "transponders": entries}))
             tpdata.merge_defaults(live, shipped)
             version, tps = tpdata.load_transponders(live)
-            self.assertEqual(version, 12)
+            self.assertEqual(version, self.version)
             self.assertEqual([t.to_dict() for t in tps if t.freq_khz == 12073000],
                              [dict(old, rolloff=1, pilot=1)] + entries[1:])
             self.assertEqual(tpdata.merge_defaults(live, shipped), [])
@@ -102,7 +119,7 @@ class TestTransponders(unittest.TestCase):
             tpdata.save_transponders(path, self.version, self.tps)
             version2, tps2 = tpdata.load_transponders(path)
             self.assertEqual(version2, self.version)
-            self.assertEqual(len(tps2), 41)
+            self.assertEqual(len(tps2), len(self.tps))
             biss_tp = [tp for tp in tps2 if tp.freq_khz == 11222000][0]
             self.assertNotIn("sys", biss_tp.to_dict())
             mis = [tp for tp in tps2 if tp.mode == "mis"][0]

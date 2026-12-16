@@ -1,6 +1,15 @@
 [CENTER][SIZE=6][B]Abertis / T2Mi Scanner[/B][/SIZE]
 [SIZE=5]بلوجين عربي لبحث قنوات Abertis وT2-MI وMultistream على OpenATV[/SIZE]
-[SIZE=4]الإصدار 1.6.0 — بدون OSCam[/SIZE][/CENTER]
+[SIZE=4]الإصدار 1.6.1 — بدون OSCam[/SIZE][/CENTER]
+
+[B]جديد الإصدار 1.6.1 | ترددات البث الإيطالي Multistream على Eutelsat 9B ‏9°E[/B]
+شكراً للأخ samirson75 على الاقتراح. أُضيفت الترددات التالية إلى الكتالوج بإعداد PLS Gold 262140:
+[LIST]
+[*]12226.40 V — 31400 — 2/3 — 16APSK — ISI 14
+[*]12303.10 V — 31400 — 8/9 — 8PSK — ISI 15
+[*]12466.10 V — 41950 — 2/3 — 16APSK — ISI 17
+[/LIST]
+يتطلب الاستقبال موالفاً يدعم MIS والتعديل المناسب وتغطية الحزمة الإيطالية. تُستخرج أسماء القنوات من البث عند البحث.
 
 [B]جديد الإصدار 1.6.0 | اختيار القمر واستخراج قنوات MEGOGO SPORT[/B]
 [LIST]
@@ -123,11 +132,11 @@ https://github.com/prof-abdo/Abertis-T2Mi-Scanner/releases/latest
 [*]نفّذ الأمر مع تبديل اسم الملف حسب النسخة:
 [/LIST]
 
-[CODE]opkg install /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.0_all.ipk[/CODE]
+[CODE]opkg install /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.1_all.ipk[/CODE]
 
 إذا كان الملف على USB:
 
-[CODE]opkg install /media/usb/enigma2-plugin-systemplugins-abertisscanner_1.6.0_all.ipk[/CODE]
+[CODE]opkg install /media/usb/enigma2-plugin-systemplugins-abertisscanner_1.6.1_all.ipk[/CODE]
 
 [B]الطريقة 3 — من واجهة الصورة (حسب الصورة):[/B]
 
@@ -147,7 +156,7 @@ https://github.com/prof-abdo/Abertis-T2Mi-Scanner/releases/latest
 
 [B]التحقق من سلامة الملف (اختياري):[/B]
 
-[CODE]sha256sum /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.0_all.ipk[/CODE]
+[CODE]sha256sum /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.1_all.ipk[/CODE]
 
 قارن الناتج بالبصمة المعروضة في صفحة الإصدار.
 
@@ -270,7 +279,7 @@ https://github.com/prof-abdo/Abertis-T2Mi-Scanner/releases/latest
 [*]Astra 4A 4.8E — Abertis
 [*]Astra 3B 23.5E — Abertis
 [*]Express AM8 14.0W — Abertis
-[*]Eutelsat 9B 9.0E — T2-MI
+[*]Eutelsat 9B 9.0E — T2-MI / MIS
 [*]Eutelsat 16A 16.0E — T2-MI
 [*]Thor 0.8W — T2-MI
 [*]Atlantic Bird 3 5.0W — T2-MI
@@ -319,6 +328,7 @@ https://github.com/prof-abdo/Abertis-T2Mi-Scanner/releases/latest
 
 [LIST]
 [*][B]1.5.9:[/B] واجهة عربية كاملة، تقرير بحث عربي مرتب، اختبار ترجمة آلي.
+[*][B]1.6.1:[/B] إضافة البث الإيطالي MIS على 9°E بمعرّفات 14 و15 و17.
 [*][B]1.6.0:[/B] اختيار الأقمار من لائحة OpenPLi، دعم باقة RRT على Astra 4A، وتصحيح الأسماء وحماية الحفظ والتشغيل بعد البحث الجزئي.
 [*][B]1.5.21:[/B] دمج SatFinder واختبار الإشارة في الزر الأصفر، مع التوليف اليدوي والتنبيه الصوتي المزدوج المتغيّر حسب جودة الإشارة.
 [*][B]1.5.17:[/B] تخفيف استهلاك الذاكرة على أجهزة 32-bit بتقليل المدخلات المتزامنة إلى اثنين وتشغيل ffprobe واحد في كل مرة مع تجاوزه عند انخفاض الذاكرة المتاحة.

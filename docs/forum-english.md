@@ -1,6 +1,15 @@
 [CENTER][SIZE=6][B]Abertis / T2Mi Scanner[/B][/SIZE]
 [SIZE=5]Scan Abertis, T2-MI & Multistream channels on OpenATV — Arabic, French, English and German UI[/SIZE]
-[SIZE=4]Version 1.6.0 — no OSCam, no ready-made channel lists[/SIZE][/CENTER]
+[SIZE=4]Version 1.6.1 — no OSCam, no ready-made channel lists[/SIZE][/CENTER]
+
+[B]New in 1.6.1 | Italian Multistream on Eutelsat 9B 9°E[/B]
+Thanks to samirson75 for suggesting these three catalog entries. All use PLS Gold 262140:
+[LIST]
+[*]12226.40 V — 31400 — 2/3 — 16APSK — ISI 14
+[*]12303.10 V — 31400 — 8/9 — 8PSK — ISI 15
+[*]12466.10 V — 41950 — 2/3 — 16APSK — ISI 17
+[/LIST]
+Reception requires Italy beam coverage and a tuner supporting MIS and the specified modulation. Channel names come from the live scan.
 
 [B]New in 1.6.0 | Satellite selection and MEGOGO SPORT discovery[/B]
 [LIST]
@@ -120,11 +129,11 @@ https://github.com/prof-abdo/Abertis-T2Mi-Scanner/releases/latest
 [*]Install it as root, replacing the filename with your version:
 [/LIST]
 
-[CODE]opkg install /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.0_all.ipk[/CODE]
+[CODE]opkg install /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.1_all.ipk[/CODE]
 
 From a USB stick:
 
-[CODE]opkg install /media/usb/enigma2-plugin-systemplugins-abertisscanner_1.6.0_all.ipk[/CODE]
+[CODE]opkg install /media/usb/enigma2-plugin-systemplugins-abertisscanner_1.6.1_all.ipk[/CODE]
 
 [B]Method 3 — Image local installer (image dependent):[/B]
 
@@ -144,7 +153,7 @@ From a USB stick:
 
 [B]Optional checksum check:[/B]
 
-[CODE]sha256sum /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.0_all.ipk[/CODE]
+[CODE]sha256sum /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.1_all.ipk[/CODE]
 
 Compare the result with the digest published on the release page.
 
@@ -237,7 +246,7 @@ La 1 UHD was verified playing at 3840×2160 directly from the generated bouquet.
 [*]Astra 4A 4.8E — Abertis
 [*]Astra 3B 23.5E — Abertis
 [*]Express AM8 14.0W — Abertis
-[*]Eutelsat 9B 9.0E — T2-MI
+[*]Eutelsat 9B 9.0E — T2-MI / MIS
 [*]Eutelsat 16A 16.0E — T2-MI
 [*]Thor 0.8W — T2-MI
 [*]Atlantic Bird 3 5.0W — T2-MI
@@ -285,6 +294,7 @@ Check the internet connection and confirm that Auto updates is ON under MENU →
 [SIZE=5][B]Changelog highlights[/B][/SIZE]
 
 [LIST]
+[*][B]1.6.1:[/B] Italian MIS streams 14, 15 and 17 on Eutelsat 9B.
 [*][B]1.6.0:[/B] OpenPLi satellite picker, Astra 4A RRT discovery, Cyrillic names, save protection and preserved direct playback routes after partial scans.
 [*][B]1.5.21:[/B] SatFinder and Test Signal now share the Yellow button, with manual tuning and an optional double chime that speeds up with signal quality.
 [*][B]1.5.17:[/B] reduced peak memory use on 32-bit receivers: two concurrent inputs, one ffprobe at a time and automatic probe skipping when available memory is low.
