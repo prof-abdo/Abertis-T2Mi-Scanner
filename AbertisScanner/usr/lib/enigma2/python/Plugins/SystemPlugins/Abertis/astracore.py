@@ -155,11 +155,14 @@ def write_conf(path, feeds, port=config.ASTRA_PORT, manifest_path=None,
         previous = ""
     if previous.startswith(HEADER % port):
         seen = {feed.pid for feed in feeds}
-        # Include the optional PLP stage up to the next outer channel.
+        # Direct PLPs start with a decap reading Enigma2 on 8001. Nested
+        # PLPs read the private relay and belong to the preceding channel.
         starts = list(re.finditer(
-            r'^make_channel\(\{\s*name = "Abertis PID (\d+)",', previous, re.M))
+            r'^make_channel\(\{\s*name = "Abertis PID (\d+)",'
+            r'|^f(\d+)plp\d+ = make_t2mi_decap\(\{\s*name = "[^"]+",'
+            r'\s*input = "http://localhost:8001/', previous, re.M))
         for index, match in enumerate(starts):
-            pid = int(match[1])
+            pid = int(match[1] or match[2])
             if pid not in seen:
                 end = starts[index + 1].start() if index + 1 < len(starts) else len(previous)
                 text += "\n" + previous[match.start():end].rstrip() + "\n"

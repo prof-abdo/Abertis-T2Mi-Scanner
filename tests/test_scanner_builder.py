@@ -168,6 +168,21 @@ class TestExtractTp(unittest.TestCase):
         self.assertEqual(result.feeds_ok, [])
         self.assertEqual(result.services, [])
 
+    def test_partial_scan_preserves_and_replaces_direct_t2mi_route(self):
+        from Abertis import astracore
+        from dataclasses import replace
+        direct = tpdata.Feed(4096, 800, 4219, 85, 0x302F29, 4096,
+                             t2mi=True, plp=0, direct_t2mi=True)
+        other = tpdata.Feed(2520, 3520, 60025, 1, 0xce40000, 2520)
+        astracore.write_conf(self.conf, [direct])
+        astracore.write_conf(self.conf, [other])
+        self.assertIn(direct.ref, Path(self.conf).read_text())
+        astracore.write_conf(self.conf, [replace(direct, namespace=0x300000)])
+        text = Path(self.conf).read_text()
+        self.assertNotIn(direct.ref, text)
+        self.assertEqual(text.count("/pid4096plp0\""), 1)
+        self.assertIn(other.ref, text)
+
     def test_partial_scan_keeps_other_routes_and_replaces_old_service(self):
         from Abertis import astracore, bouquet
         from dataclasses import replace

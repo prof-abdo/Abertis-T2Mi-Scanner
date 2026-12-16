@@ -1,6 +1,13 @@
 [CENTER][SIZE=6][B]Abertis / T2Mi Scanner[/B][/SIZE]
 [SIZE=5]Scan Abertis, T2-MI & Multistream channels on OpenATV — Arabic, French, English and German UI[/SIZE]
-[SIZE=4]Version 1.5.21 — no OSCam, no ready-made channel lists[/SIZE][/CENTER]
+[SIZE=4]Version 1.6.0 — no OSCam, no ready-made channel lists[/SIZE][/CENTER]
+
+[B]New in 1.6.0 | Satellite selection and MEGOGO SPORT discovery[/B]
+[LIST]
+[*]In TP Manager → Add or Edit, use the arrows to select a satellite instead of typing its orbital position. The offline list combines 209 OpenPLi entries with receiver and catalog positions.
+[*]On Astra 4A 4.8°E, scan 12073 H 30000 2/3. The scanner keeps ordinary channels and extracts T2-MI services (PLP 0, PID 4096) when SoftCam.Key contains the correct BISS key for carrier SID 800.
+[*]Ukrainian names are decoded from the live broadcast. After you confirm Save with Green, EXIT no longer cancels the save while playback starts.
+[/LIST]
 
 [B]New in 1.5.21 | Align the dish and test transponders in one screen[/B]
 Thanks to حميد الناظور for suggesting a live signal meter.
@@ -113,11 +120,11 @@ https://github.com/prof-abdo/Abertis-T2Mi-Scanner/releases/latest
 [*]Install it as root, replacing the filename with your version:
 [/LIST]
 
-[CODE]opkg install /tmp/enigma2-plugin-systemplugins-abertisscanner_1.5.21_all.ipk[/CODE]
+[CODE]opkg install /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.0_all.ipk[/CODE]
 
 From a USB stick:
 
-[CODE]opkg install /media/usb/enigma2-plugin-systemplugins-abertisscanner_1.5.21_all.ipk[/CODE]
+[CODE]opkg install /media/usb/enigma2-plugin-systemplugins-abertisscanner_1.6.0_all.ipk[/CODE]
 
 [B]Method 3 — Image local installer (image dependent):[/B]
 
@@ -137,7 +144,7 @@ From a USB stick:
 
 [B]Optional checksum check:[/B]
 
-[CODE]sha256sum /tmp/enigma2-plugin-systemplugins-abertisscanner_1.5.21_all.ipk[/CODE]
+[CODE]sha256sum /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.0_all.ipk[/CODE]
 
 Compare the result with the digest published on the release page.
 
@@ -278,6 +285,7 @@ Check the internet connection and confirm that Auto updates is ON under MENU →
 [SIZE=5][B]Changelog highlights[/B][/SIZE]
 
 [LIST]
+[*][B]1.6.0:[/B] OpenPLi satellite picker, Astra 4A RRT discovery, Cyrillic names, save protection and preserved direct playback routes after partial scans.
 [*][B]1.5.21:[/B] SatFinder and Test Signal now share the Yellow button, with manual tuning and an optional double chime that speeds up with signal quality.
 [*][B]1.5.17:[/B] reduced peak memory use on 32-bit receivers: two concurrent inputs, one ffprobe at a time and automatic probe skipping when available memory is low.
 [*][B]1.5.16:[/B] fix "radio channels only" on 32-bit ARM images (Vu+ Zero 4K, Zgemma H9S, Uno SE and others): the plugin now bundles its own complete Astra SM runtime with BISS, T2-MI and private libraries instead of relying on the old image-feed astra-sm build without BISS decryption.
