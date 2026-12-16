@@ -1,5 +1,5 @@
 {
-  "version": 11,
+  "version": 12,
   "transponders": [
     {
       "name": "30.0W 11222 H - RGE1 / RGE2 / RTVE",
@@ -573,8 +573,8 @@
       "fec": "2/3",
       "sys": "DVB-S2",
       "mod": "8PSK",
-      "rolloff": 0,
-      "pilot": 2,
+      "rolloff": 1,
+      "pilot": 1,
       "is_id": -1,
       "ns": "",
       "tsid": "",

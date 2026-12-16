@@ -20,7 +20,7 @@ class TestTransponders(unittest.TestCase):
             str(SHARE / "abertis_transponders.json"))
 
     def test_shipped_catalog_shape(self):
-        self.assertEqual(self.version, 11)
+        self.assertEqual(self.version, 12)
         self.assertEqual(len(self.tps), 41)
         self.assertEqual(sum(1 for tp in self.tps if tp.biss), 20)
         self.assertEqual(sum(1 for tp in self.tps if tp.orb == -300), 12)
@@ -80,12 +80,28 @@ class TestTransponders(unittest.TestCase):
             self.assertEqual([tp.name for tp in tps], ["new"])
             self.assertEqual(tpdata.merge_defaults(live, shipped), [])
 
+    def test_megogo_upgrade_preserves_custom_settings_and_order(self):
+        shipped = str(SHARE / "abertis_transponders.json")
+        old = next(t.to_dict() for t in self.tps if t.freq_khz == 12073000)
+        old.update(rolloff=0, pilot=2, name="My RRT", custom=True)
+        with tempfile.TemporaryDirectory() as tmp:
+            live = str(Path(tmp) / "tp.json")
+            entries = [old, dict(old, orb=160), dict(old, t2mi_pid=4097, pids=[4097]),
+                       dict(old, rolloff=3, pilot=0)]
+            Path(live).write_text(json.dumps({"version": 11, "transponders": entries}))
+            tpdata.merge_defaults(live, shipped)
+            version, tps = tpdata.load_transponders(live)
+            self.assertEqual(version, 12)
+            self.assertEqual([t.to_dict() for t in tps if t.freq_khz == 12073000],
+                             [dict(old, rolloff=1, pilot=1)] + entries[1:])
+            self.assertEqual(tpdata.merge_defaults(live, shipped), [])
+
     def test_roundtrip_preserves_optional_fields(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = str(Path(tmp) / "tp.json")
             tpdata.save_transponders(path, self.version, self.tps)
             version2, tps2 = tpdata.load_transponders(path)
-            self.assertEqual(version2, 11)
+            self.assertEqual(version2, self.version)
             self.assertEqual(len(tps2), 41)
             biss_tp = [tp for tp in tps2 if tp.freq_khz == 11222000][0]
             self.assertNotIn("sys", biss_tp.to_dict())

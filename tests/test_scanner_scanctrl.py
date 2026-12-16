@@ -158,6 +158,14 @@ class TestParmBuilding(unittest.TestCase):
                 return tp
         raise AssertionError("tp not found")
 
+    def test_megogo_tuner_parameters(self):
+        tp = next(t for t in self.tps if t.orb == 48 and t.freq_khz == 12073000)
+        params = scanctrl.sat_transponder_tuple(tp, FakeParm)
+        self.assertEqual(params[:4], (12073, 30000, FakeParm.Polarisation_Horizontal, FakeParm.FEC_2_3))
+        self.assertEqual(params[5:11], (48, FakeParm.System_DVB_S2, FakeParm.Modulation_8PSK,
+                                        FakeParm.RollOff_alpha_0_20, FakeParm.Pilot_On, -1))
+        self.assertEqual(params[13:], (0, 4096))
+
     def test_biss_parm(self):
         parm = scanctrl.build_sat_transponder(
             self._tp(11302000), parm_cls=FakeParm)

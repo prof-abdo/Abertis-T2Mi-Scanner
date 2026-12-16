@@ -191,7 +191,7 @@ RETIRED = {(48, 12072000, "H")}
 
 
 def merge_defaults(live_path=None, default_path=None):
-    """Add new shipped transponders once when the catalog version grows."""
+    """Merge new entries and targeted corrections once per catalog upgrade."""
     live_path = live_path or config.TP_JSON
     default_path = default_path or config.DEFAULT_TP_JSON
     try:
@@ -203,6 +203,15 @@ def merge_defaults(live_path=None, default_path=None):
         return []
     live = [tp for tp in live
             if (tp.orb, int(tp.freq_khz), tp.pol) not in RETIRED]
+    if live_version < 12 <= default_version:
+        # Only update the previous RRT tuning defaults, retaining local metadata.
+        for tp in live:
+            if (tp.orb == 48 and tp_key(tp) == (12073000, "H", 30000000)
+                    and tp.kind == "t2mi" and tp.t2mi_pid == 4096 and tp.t2mi_plp_id == 0
+                    and tp.pids == [4096] and tp.is_id == -1 and tp.fec == "2/3"
+                    and tp.sys == "DVB-S2" and tp.mod == "8PSK"
+                    and (tp.rolloff, tp.pilot) == (0, 2)):
+                tp.rolloff, tp.pilot = 1, 1  # 0.20, On
     known = {(tp.orb, int(tp.freq_khz), tp.pol) for tp in live}
     added = [tp for tp in shipped
              if (tp.orb, int(tp.freq_khz), tp.pol) not in known]
