@@ -93,9 +93,38 @@ def build_sat_transponder(tp, parm_cls=None):
 
 
 def find_feid(orb_pos):
-    """Best-effort frontend slot for an orbital position; defaults to 0."""
+    """Choose a DVB-S frontend configured for this orbital position.
+
+    Multi-tuner receivers often have one fixed dish/LNB switch on one
+    tuner and a motor or another fixed dish on another.  Using slot 0
+    blindly made scans miss every satellite connected to the second
+    tuner (e.g. Hispasat 30W on DM920 tuner B while tuner A has Badr).
+    """
     try:
         from Components.NimManager import nimmanager
+    except Exception:
+        return 0
+    try:
+        pos = int(orb_pos)
+    except (TypeError, ValueError):
+        pos = 0
+    slots = []
+    getter = getattr(nimmanager, "getNimListForSat", None)
+    if callable(getter):
+        try:
+            slots = [int(slot) for slot in (getter(pos) or [])]
+        except Exception:
+            slots = []
+        if slots:
+            return slots[0]
+    getter = getattr(nimmanager, "getNimListOfType", None)
+    if callable(getter):
+        try:
+            slots = [int(slot) for slot in (getter("DVB-S") or [])
+                     if isinstance(slot, int)]
+        except Exception:
+            slots = []
+    if not slots:
         nimlist = None
         getter = getattr(nimmanager, "getNimList", None)
         if callable(getter):
@@ -106,14 +135,19 @@ def find_feid(orb_pos):
         if not nimlist:
             nimlist = getattr(nimmanager, "nimList", None) or []
         for nim in nimlist:
-            slot = getattr(nim, "slot", None)
-            if isinstance(slot, int):
-                return slot
-            if isinstance(nim, int):
-                return nim
-    except Exception:
-        pass
-    return 0
+            slot = getattr(nim, "slot", nim if isinstance(nim, int) else None)
+            if isinstance(slot, int) and slot not in slots:
+                slots.append(slot)
+    get_sats = getattr(nimmanager, "getSatListForNim", None)
+    if callable(get_sats):
+        for slot in slots:
+            try:
+                sats = get_sats(slot) or []
+                if any(int(sat[0]) == pos for sat in sats):
+                    return slot
+            except (TypeError, ValueError, IndexError, AttributeError):
+                continue
+    return slots[0] if slots else 0
 
 
 class ScanController(object):

@@ -1,6 +1,13 @@
 [CENTER][SIZE=6][B]Abertis / T2Mi Scanner[/B][/SIZE]
 [SIZE=5]Scan Abertis, T2-MI & Multistream channels on OpenATV — Arabic, French, English and German UI[/SIZE]
-[SIZE=4]Version 1.6.2 — no OSCam, no ready-made channel lists[/SIZE][/CENTER]
+[SIZE=4]Version 1.6.3 — no OSCam, no ready-made channel lists[/SIZE][/CENTER]
+
+[B]New in 1.6.3 | Correct tuner selection on multi-tuner receivers[/B]
+[LIST]
+[*]Fixed scan and signal test tuner selection to use a DVB-S tuner configured for the target satellite instead of always using the first tuner (feid=0).
+[*]Example: on a DM920 with tuner A for Badr/Astra 19E/Hotbird/Nilesat and tuner B for Hispasat 30W, scanning 30W now uses tuner B.
+[*]If no tuner lists the target satellite, the plugin falls back to the first tuner as before.
+[/LIST]
 
 [B]New in 1.6.2 | Standard T2-MI extraction fix and updated 16?E / 39?E transponders[/B]
 [LIST]
@@ -137,11 +144,11 @@ https://github.com/prof-abdo/Abertis-T2Mi-Scanner/releases/latest
 [*]Install it as root, replacing the filename with your version:
 [/LIST]
 
-[CODE]opkg install /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.2_all.ipk[/CODE]
+[CODE]opkg install /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.3_all.ipk[/CODE]
 
 From a USB stick:
 
-[CODE]opkg install /media/usb/enigma2-plugin-systemplugins-abertisscanner_1.6.2_all.ipk[/CODE]
+[CODE]opkg install /media/usb/enigma2-plugin-systemplugins-abertisscanner_1.6.3_all.ipk[/CODE]
 
 [B]Method 3 — Image local installer (image dependent):[/B]
 
@@ -161,7 +168,7 @@ From a USB stick:
 
 [B]Optional checksum check:[/B]
 
-[CODE]sha256sum /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.2_all.ipk[/CODE]
+[CODE]sha256sum /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.3_all.ipk[/CODE]
 
 Compare the result with the digest published on the release page.
 
@@ -302,6 +309,7 @@ Check the internet connection and confirm that Auto updates is ON under MENU →
 [SIZE=5][B]Changelog highlights[/B][/SIZE]
 
 [LIST]
+[*][B]1.6.3:[/B] Select the DVB-S tuner configured for the target satellite on multi-tuner receivers.
 [*][B]1.6.2:[/B] Direct T2-MI extraction on 16?E and 39?E, updated carrier parameters and catalog v14.
 [*][B]1.6.1:[/B] Italian MIS streams 14, 15 and 17 on Eutelsat 9B.
 [*][B]1.6.0:[/B] OpenPLi satellite picker, Astra 4A RRT discovery, Cyrillic names, save protection and preserved direct playback routes after partial scans.

@@ -234,6 +234,55 @@ class TestParmBuilding(unittest.TestCase):
         self.assertEqual(parm.t2mi_pid, 8008)
 
 
+class TestTunerSelection(unittest.TestCase):
+    def _with_manager(self, manager):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        return patch.dict(sys.modules, {
+            "Components.NimManager": SimpleNamespace(nimmanager=manager)})
+
+    def test_find_feid_uses_nim_configured_for_satellite(self):
+        class Manager(object):
+            def getNimListForSat(self, pos):
+                return {3300: [1], 260: [0]}.get(pos, [])
+            def getNimListOfType(self, kind):
+                return [0, 1]
+            def getSatListForNim(self, slot):
+                return [(260, "Badr"), (192, "Astra 19E"), (130, "Hotbird"),
+                        (3530, "Nilesat")] if slot == 0 else [(3300, "Hispasat")]
+
+        with self._with_manager(Manager()):
+            self.assertEqual(scanctrl.find_feid(3300), 1)
+            self.assertEqual(scanctrl.find_feid(260), 0)
+
+    def test_find_feid_falls_back_to_configured_satellite_list(self):
+        class Manager(object):
+            def getNimListOfType(self, kind):
+                return [0, 1]
+            def getSatListForNim(self, slot):
+                return ([(260, "Badr"), (3530, "Nilesat")] if slot == 0
+                        else [(3300, "Hispasat")])
+
+        with self._with_manager(Manager()):
+            self.assertEqual(scanctrl.find_feid(3300), 1)
+            self.assertEqual(scanctrl.find_feid(3530), 0)
+            self.assertEqual(scanctrl.find_feid(999), 0)
+
+    def test_find_feid_without_matching_tuner_falls_back_safely(self):
+        class Manager(object):
+            def getNimListOfType(self, kind):
+                return [2, 3]
+            def getSatListForNim(self, slot):
+                return [(260, "Badr")]
+
+        with self._with_manager(Manager()):
+            self.assertEqual(scanctrl.find_feid(3300), 2)
+
+        from unittest.mock import patch
+        with patch.dict(sys.modules, {"Components.NimManager": None}):
+            self.assertEqual(scanctrl.find_feid(3300), 0)
+
+
 class TestController(unittest.TestCase):
     def test_live_scan_collects_services(self):
         _version, tps = tpdata.load_transponders(
