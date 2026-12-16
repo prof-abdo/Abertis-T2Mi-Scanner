@@ -398,30 +398,37 @@ class TestExtractTp(unittest.TestCase):
         self.assertNotIn("#biss=", conf_no_key)
         self.assertIn('format = "pipe"', conf_no_key)
 
-    def test_t2mi_chain_pipe_then_decap(self):
-        # Live 12583 V UHD proof: the streamserver carries the Abertis
-        # common PLP.  The Abertis pipe must run first; its output has the
-        # T2-MI packets on pid 4096, which make_t2mi_decap finally turns
-        # into La 1/La 2/A3/Telecinco UHD.  The raw input gave 0 bit/s.
+    def test_t2mi_feeds_go_directly_to_decap_with_optional_biss(self):
+        # Standard DVB-S2 T2-MI carriers (Dasto 16E, Cyprus 39E, RRT 4.8E)
+        # must feed the streamserver transport stream directly to
+        # make_t2mi_decap. The old extra abertis TS-header strip turned the
+        # T2-MI payload into a non-TS stream and produced 0 bit/s.
         from Abertis import astracore
         feed = tpdata.Feed(
-            pid=8008, sid=0x3F0, tsid=0xEA68, onid=0,
-            namespace=0x0CE4B128, data_pid=8008,
+            pid=4096, sid=0x3F0, tsid=0xEA68, onid=0,
+            namespace=0x0CE4B128, data_pid=4096,
             key="FE6566C9EB28697C", t2mi=True, plp=0, pnr=0,
             t2mi_pid=4096)
         conf = astracore.build_conf([feed])
-        self.assertIn("#biss=FE6566C9EB28697C", conf)
-        self.assertIn('format = "pipe"', conf)
-        self.assertIn("scripts/abertis 8008", conf)
+        self.assertNotIn('format = "pipe"', conf)
+        self.assertNotIn("scripts/abertis", conf)
         self.assertIn("make_t2mi_decap", conf)
-        self.assertIn('input = "http://0.0.0.0:9997/abertis/pid8008"',
-                      conf)
+        self.assertIn(
+            'input = "http://localhost:8001/1:0:1:3F0:EA68:0:CE4B128:0:0:0:#biss=FE6566C9EB28697C"',
+            conf)
         self.assertIn("plp = 0", conf)
         self.assertIn("pid = 4096", conf)
-        self.assertIn("/abertis/pid8008plp0", conf)
-        self.assertLess(conf.index("#biss="), conf.index('format = "pipe"'))
-        self.assertLess(conf.index('format = "pipe"'),
-                        conf.index("make_t2mi_decap"))
+        self.assertIn("/abertis/pid4096plp0", conf)
+        plain = tpdata.Feed(
+            pid=4095, sid=0x1, tsid=0x190, onid=0x7FE,
+            namespace=0x00A0AC89, data_pid=4095, t2mi=True,
+            plp=0, pnr=0, t2mi_pid=4095)
+        plain_conf = astracore.build_conf([plain])
+        self.assertNotIn('format = "pipe"', plain_conf)
+        self.assertIn(
+            'input = "http://localhost:8001/1:0:1:1:190:7FE:A0AC89:0:0:0:"',
+            plain_conf)
+        self.assertIn("pid = 4095", plain_conf)
 
     def test_biss_mode_first_when_key_present(self):
         feed = tpdata.Feed(

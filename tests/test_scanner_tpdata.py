@@ -20,7 +20,7 @@ class TestTransponders(unittest.TestCase):
             str(SHARE / "abertis_transponders.json"))
 
     def test_shipped_catalog_shape(self):
-        self.assertEqual(self.version, 13)
+        self.assertEqual(self.version, 14)
         self.assertEqual(len(self.tps), 44)
         self.assertEqual(sum(1 for tp in self.tps if tp.biss), 20)
         self.assertEqual(sum(1 for tp in self.tps if tp.orb == -300), 12)
@@ -43,6 +43,19 @@ class TestTransponders(unittest.TestCase):
         self.assertEqual(mis.is_id, 16)
         self.assertEqual(mis.pls_code, 253312)
         self.assertEqual(mis.pos, 260)
+
+    def test_current_t2mi_carrier_parameters(self):
+        cyprus = [tp for tp in self.tps if tp.orb == 390 and tp.kind == "t2mi"]
+        self.assertEqual([tp.freq_khz for tp in cyprus], [11760000, 11779000])
+        for tp in cyprus:
+            self.assertEqual((tp.sr, tp.fec, tp.mod, tp.rolloff, tp.pilot,
+                              tp.is_id, tp.pls_mode, tp.pls_code, tp.pids),
+                             (16515000, "5/6", "8PSK", 1, 1, 0, "Gold", 242133, [4096]))
+        vidi = next(tp for tp in self.tps if tp.orb == 160 and tp.kind == "t2mi")
+        self.assertEqual((vidi.freq_khz, vidi.sr, vidi.fec, vidi.mod, vidi.rolloff,
+                          vidi.pilot, vidi.pls_mode, vidi.pids),
+                         (11402000, 17500000, "3/4", "8PSK", 1, 1, "Unknown", [4095]))
+        self.assertIn("11402 V", vidi.name)
 
     def test_bouquet_filenames(self):
         self.assertEqual(cfg.bouquet_filename(-300), "userbouquet.abertis_30w.tv")
@@ -80,6 +93,47 @@ class TestTransponders(unittest.TestCase):
             self.assertEqual([tp.name for tp in tps], ["new"])
             self.assertEqual(tpdata.merge_defaults(live, shipped), [])
 
+    def test_catalog_14_migrates_old_cyprus_and_vidi_entries(self):
+        old_values = {
+            (390, 11760000): dict(
+                name="My custom Cyprus TP",
+                freq_khz=11761000, sr=16514000, rolloff=0, pilot=2),
+            (390, 11779000): dict(
+                name="39.0E 11778 H - Cyprus DTT Mux 2 (MIS PLS Gold)",
+                freq_khz=11778000, sr=16514000, rolloff=0, pilot=2),
+            (160, 11402000): dict(
+                name="16.0E 11401 V - VIDI TV / Dasto T2-MI MIS",
+                freq_khz=11401000, sr=17500000, rolloff=0, pilot=2),
+        }
+        live_tps = []
+        for tp in self.tps:
+            item = tp.to_dict()
+            old = old_values.get((item["orb"], item["freq_khz"]))
+            if old:
+                item.update(old)
+            live_tps.append(item)
+        custom = dict(live_tps[0], name="My manual TP", orb=160,
+                      freq_khz=11500000, pol="H")
+        live_tps.append(custom)
+        with tempfile.TemporaryDirectory() as tmp:
+            live = str(Path(tmp) / "tp.json")
+            Path(live).write_text(json.dumps({"version": 13, "transponders": live_tps}))
+            added = tpdata.merge_defaults(live, str(SHARE / "abertis_transponders.json"))
+            self.assertEqual(added, [])
+            version, saved = tpdata.load_transponders(live)
+            self.assertEqual((version, len(saved)), (14, 45))
+            cyprus = [tp for tp in saved if tp.orb == 390 and tp.kind == "t2mi"]
+            self.assertEqual([tp.freq_khz for tp in cyprus], [11760000, 11779000])
+            self.assertEqual(cyprus[0].name, "My custom Cyprus TP")
+            self.assertEqual([(tp.rolloff, tp.pilot, tp.sr) for tp in cyprus],
+                             [(1, 1, 16515000), (1, 1, 16515000)])
+            vidi = next(tp for tp in saved if tp.orb == 160 and tp.freq_khz == 11402000)
+            self.assertEqual((vidi.name, vidi.rolloff, vidi.pilot),
+                             ("16.0E 11402 V - VIDI TV T2-MI (PLP 0)", 1, 1))
+            self.assertEqual(saved[-1].to_dict(), custom)
+            self.assertEqual(tpdata.merge_defaults(
+                live, str(SHARE / "abertis_transponders.json")), [])
+
     def test_italian_mis_upgrade_keeps_ukrainian_streams_and_manual_entry(self):
         shipped = str(SHARE / "abertis_transponders.json")
         old = [tp for tp in self.tps if not (tp.orb == 90 and tp.kind == "mis")]
@@ -92,7 +146,7 @@ class TestTransponders(unittest.TestCase):
             added = tpdata.merge_defaults(live, shipped)
             self.assertEqual([tp.is_id for tp in added], [15, 17])
             version, saved = tpdata.load_transponders(live)
-            self.assertEqual((version, len(saved)), (13, 44))
+            self.assertEqual((version, len(saved)), (14, 44))
             self.assertEqual([tp.to_dict() for tp in saved[:-2]],
                              [tp.to_dict() for tp in old + [custom]])
             self.assertEqual(tpdata.merge_defaults(live, shipped), [])

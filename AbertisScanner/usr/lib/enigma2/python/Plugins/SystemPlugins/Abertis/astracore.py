@@ -55,33 +55,15 @@ def feed_blocks(feed, port=config.ASTRA_PORT, tool=config.ABERTIS_TOOL,
             '  },\n'
             '})\n' % (feed.pid, source, tool, feed.pid, port, feed.pid))
     if feed.t2mi:
-        # Live 12583 V proof: the streamserver service carries the Abertis
-        # common PLP, not the T2-MI transport.  Run the Abertis pipe first,
-        # then feed that TS (T2-MI packets on t2mi_pid, 4096) to astra's
-        # decapsulator.  Feeding the raw streamserver output to
-        # make_t2mi_decap yields 0 bit/s; this pipe+decap chain returns the
-        # real inner SDT (La 1/La 2/A3/Telecinco UHD).
-        raw_output = "http://0.0.0.0:%d/abertis/pid%d" % (port, feed.pid)
-        t2mi_source = source_url or ("http://localhost:8001/%s" % feed.ref)
+        # Standard DVB-S2 T2-MI carriers already carry T2-MI on the data
+        # PID.  Feed the streamserver TS directly to make_t2mi_decap; the
+        # old Abertis TS-header strip (scripts/abertis) removed the TS
+        # framing and made the decapsulator produce 0 bit/s on Dasto/Vidi
+        # 16E and Cyprus DTT 39E.  BISS on the carrier is still applied on
+        # the streamserver input.
+        raw_output = source_url or ("http://localhost:8001/%s" % feed.ref)
         if feed.key and (biss is None or biss):
-            t2mi_source += "#biss=%s" % feed.key
-        if feed.direct_t2mi:
-            raw_output = t2mi_source
-        else:
-            blocks.append(
-                'make_channel({\n'
-                '  name = "Abertis PID %d",\n'
-                '  input = {\n'
-                '    "%s",\n'
-                '  },\n'
-                '  transform = {{\n'
-                '    format = "pipe",\n'
-                '    command = "%s %d",\n'
-                '  }},\n'
-                '  output = {\n'
-                '    "%s",\n'
-                '  },\n'
-                '})\n' % (feed.pid, t2mi_source, tool, feed.pid, raw_output))
+            raw_output += "#biss=%s" % feed.key
         plp = feed.plp if feed.plp is not None else 0
         pnr = feed.pnr if feed.pnr is not None else 0
         tpid = feed.t2mi_pid if feed.t2mi_pid is not None else 4096

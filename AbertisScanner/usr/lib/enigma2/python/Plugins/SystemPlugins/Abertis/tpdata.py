@@ -273,6 +273,35 @@ def merge_defaults(live_path=None, default_path=None):
                     and tp.sys == "DVB-S2" and tp.mod == "8PSK"
                     and (tp.rolloff, tp.pilot) == (0, 2)):
                 tp.rolloff, tp.pilot = 1, 1  # 0.20, On
+    if live_version < 14 <= default_version:
+        old_names = {
+            (390, 11761000): ("39.0E 11761 H", "39.0E 11760 H", 11760000, 16515000),
+            (390, 11778000): ("39.0E 11778 H", "39.0E 11779 H", 11779000, 16515000),
+            (160, 11401000): ("16.0E 11401 V", "16.0E 11402 V", 11402000, 17500000),
+        }
+        for tp in live:
+            target = old_names.get((tp.orb, tp.freq_khz))
+            if target is None or tp.pol != ("V" if tp.orb == 160 else "H"):
+                continue
+            old_prefix, new_prefix, new_freq, new_sr = target
+            if tp.orb == 390:
+                if (tp.kind != "t2mi" or tp.sr != 16514000 or tp.fec != "5/6"
+                        or tp.mod != "8PSK" or tp.is_id != 0
+                        or tp.pls_mode != "Gold" or tp.pls_code != 242133
+                        or tp.pids != [4096]):
+                    continue
+            else:
+                if (tp.kind != "t2mi" or tp.sr != 17500000 or tp.fec != "3/4"
+                        or tp.mod != "8PSK" or tp.pids != [4095]):
+                    continue
+            if tp.name.startswith(old_prefix):
+                suffix = tp.name[len(old_prefix):]
+                if tp.name == old_prefix + " - VIDI TV / Dasto T2-MI MIS":
+                    tp.name = "16.0E 11402 V - VIDI TV T2-MI (PLP 0)"
+                else:
+                    tp.name = new_prefix + suffix
+            tp.freq_khz, tp.sr = new_freq, new_sr
+            tp.rolloff, tp.pilot = 1, 1  # 0.20, On
     known = {_catalog_key(tp) for tp in live}
     added = [tp for tp in shipped if _catalog_key(tp) not in known]
     save_transponders(live_path, default_version, live + added)

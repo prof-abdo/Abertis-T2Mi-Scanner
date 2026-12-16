@@ -178,6 +178,27 @@ class TestParmBuilding(unittest.TestCase):
                                         FakeParm.RollOff_alpha_0_20, FakeParm.Pilot_On, -1))
         self.assertEqual(params[13:], (0, 4096))
 
+    def test_cyprus_and_vidi_tuner_parameters(self):
+        cyprus = [t for t in self.tps if t.orb == 390 and t.kind == "t2mi"]
+        for tp, freq in zip(cyprus, [11760.0, 11779.0]):
+            params = scanctrl.sat_transponder_tuple(tp, FakeParm)
+            self.assertEqual(params[:4], (freq, 16515, FakeParm.Polarisation_Horizontal,
+                                          FakeParm.FEC_5_6))
+            self.assertEqual(params[5:11], (390, FakeParm.System_DVB_S2,
+                                            FakeParm.Modulation_8PSK,
+                                            FakeParm.RollOff_alpha_0_20,
+                                            FakeParm.Pilot_On, 0))
+            self.assertEqual(params[11:15], (FakeParm.PLS_Gold, 242133, -1, 4096))
+        vidi = next(t for t in self.tps if t.orb == 160 and t.kind == "t2mi")
+        params = scanctrl.sat_transponder_tuple(vidi, FakeParm)
+        self.assertEqual(params[:4], (11402.0, 17500, FakeParm.Polarisation_Vertical,
+                                      FakeParm.FEC_3_4))
+        self.assertEqual(params[5:11], (160, FakeParm.System_DVB_S2,
+                                        FakeParm.Modulation_8PSK,
+                                        FakeParm.RollOff_alpha_0_20,
+                                        FakeParm.Pilot_On, 0))
+        self.assertEqual(params[14], 4095)
+
     def test_biss_parm(self):
         parm = scanctrl.build_sat_transponder(
             self._tp(11302000), parm_cls=FakeParm)
