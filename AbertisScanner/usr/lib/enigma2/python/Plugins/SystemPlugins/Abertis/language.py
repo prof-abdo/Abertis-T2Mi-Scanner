@@ -204,7 +204,6 @@ STRINGS = {
         "Werte mit den Pfeiltasten ändern und Frequenzen mit den Zifferntasten eingeben."),
     "Name": ("Nom", "الاسم", "Name"), "Frequency": ("Fréquence", "التردد", "Frequenz"),
     "Frequency (kHz)": ("Fréquence (kHz)", "التردد (kHz)", "Frequenz (kHz)"),
-    "Orbital position (tenths, -300 = 30.0W)": ("Position orbitale (-300 = 30.0W)", "الموقع المداري (-300 = 30.0W)", "Orbitalposition (-300 = 30.0W)"),
     "Polarisation": ("Polarisation", "الاستقطاب", "Polarisation"),
     "Horizontal": ("Horizontal", "أفقي", "Horizontal"), "Vertical": ("Vertical", "عمودي", "Vertikal"),
     "Symbol rate": ("Débit symbole", "معدل الترميز", "Symbolrate"),

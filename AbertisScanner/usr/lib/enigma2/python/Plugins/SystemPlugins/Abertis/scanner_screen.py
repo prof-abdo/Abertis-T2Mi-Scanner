@@ -2119,7 +2119,7 @@ class AbertisTpEditorScreen(ConfigListScreen, Screen):
         self._is_new = tp is None
         if tp is None:
             tp = Transponder.from_dict({
-                "name": "30.0W 00000 H - New", "orb": -300,
+                "name": "", "orb": -300,
                 "freq_khz": 11302000, "pol": "H", "sr": 30000000,
                 "fec": "3/4", "ns": "", "tsid": "", "onid": "",
                 "biss": True, "pids": [],
@@ -2137,7 +2137,8 @@ class AbertisTpEditorScreen(ConfigListScreen, Screen):
         else:
             kind_value = "t2mi"
         self._cfg_name = ConfigText(tp.name or "")
-        self._cfg_orb = ConfigInteger(int(tp.orb), limits=(-3600, 3600))
+        self._cfg_orb = ConfigSelection(
+            default=str(tp.orb), choices=tpdata.satellite_choices(transponders, tp.orb))
         self._cfg_freq = ConfigInteger(int(tp.freq_khz),
                                        limits=(1000000, 30000000))
         self._cfg_pol = ConfigSelection(
@@ -2164,8 +2165,7 @@ class AbertisTpEditorScreen(ConfigListScreen, Screen):
         self.setTitle(_("Edit Abertis Transponder"))
         self.list = [
             getConfigListEntry(_("Name"), self._cfg_name),
-            getConfigListEntry(_("Orbital position (tenths, -300 = 30.0W)"),
-                               self._cfg_orb),
+            getConfigListEntry(_("Satellite"), self._cfg_orb),
             getConfigListEntry(_("Frequency (kHz)"), self._cfg_freq),
             getConfigListEntry(_("Polarisation"), self._cfg_pol),
             getConfigListEntry(_("Symbol rate"), self._cfg_sr),
@@ -2194,10 +2194,11 @@ class AbertisTpEditorScreen(ConfigListScreen, Screen):
 
     def keySave(self):
         tp = self._tp
-        tp.name = self._cfg_name.value.strip() or tp.name
         tp.orb = int(self._cfg_orb.value)
         tp.freq_khz = int(self._cfg_freq.value)
         tp.pol = self._cfg_pol.value
+        tp.name = self._cfg_name.value.strip() or tp.name or (
+            "%s %.8g %s" % (tp.orbital_str, tp.freq_khz / 1000, tp.pol))
         tp.sr = int(self._cfg_sr.value)
         tp.fec = self._cfg_fec.value
         kind = self._cfg_kind.value

@@ -128,6 +128,7 @@ class FakeTimer(object):
 class FakeConfig(object):
     def __init__(self, default=None, **kwargs):
         self.value = default
+        self.choices = kwargs.get("choices")
 
 
 class FakeMessageBox(object):
@@ -1268,6 +1269,34 @@ class TestScreens(unittest.TestCase):
             screen.poll()
             self.assertIsNone(screen.raw)
             self.assertFalse(sf.astracore.scan_active())
+
+    def test_editor_selects_satellite_and_saves_signed_orbit(self):
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        manager = SimpleNamespace(satList=[
+            (3530, "(43) 7.0W Nilesat 201/301", 0), (-70, "Nilesat 201/301", 0),
+            (130, "Hot Bird", 0), (48, "4.8E Astra 4A", 0)])
+        tps = []
+        with patch.dict(sys.modules, {"Components.NimManager": SimpleNamespace(nimmanager=manager)}):
+            editor = self.screen_mod.AbertisTpEditorScreen(FakeSession(), None, tps, 12, None)
+        choices = editor._cfg_orb.choices
+        self.assertIsNotNone(choices)
+        self.assertEqual([name for key, name in choices if key == "-70"], ["7.0W Nilesat 201/301"])
+        self.assertEqual(dict(choices)["130"], "13.0E Hot Bird")
+        self.assertIn("-300", dict(choices))
+        editor._cfg_orb.value = "-70"
+        editor.keySave()
+        saved = self.screen_mod.tpdata.load_transponders(self.config.TP_JSON)[1][0]
+        self.assertEqual((saved.orb, saved.pos), (-70, 3530))
+        self.assertEqual(saved.name, "7.0W 11302 H")
+
+    def test_editor_keeps_custom_orbit_missing_from_receiver(self):
+        m = self.screen_mod
+        tp = m.tpdata.load_transponders(self.config.TP_JSON)[1][0]
+        tp.orb = -777
+        editor = m.AbertisTpEditorScreen(FakeSession(), tp, [tp], 12, None)
+        self.assertEqual(editor._cfg_orb.value, "-777")
+        self.assertEqual(dict(editor._cfg_orb.choices)["-777"], "77.7W")
 
     def test_editor_add_and_save(self):
         tps = []

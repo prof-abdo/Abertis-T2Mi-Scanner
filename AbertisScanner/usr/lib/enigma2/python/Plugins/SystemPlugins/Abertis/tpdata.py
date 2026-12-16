@@ -159,6 +159,48 @@ def sat_name(orb):
     return SAT_NAMES.get(int(orb), config.orbital_str(orb))
 
 
+def _receiver_satellites():
+    try:
+        from Components.NimManager import nimmanager
+        if nimmanager.satList:
+            return [(sat[0], sat[1]) for sat in nimmanager.satList]
+    except (ImportError, AttributeError):
+        pass
+
+    from xml.etree import ElementTree
+    for path in ("/etc/enigma2/satellites.xml", "/etc/tuxbox/satellites.xml"):
+        try:
+            sats = ElementTree.parse(path).findall("sat")
+        except (OSError, ElementTree.ParseError):
+            continue
+        if sats:
+            return [(sat.get("position"), sat.get("name")) for sat in sats]
+    return []
+
+
+def satellite_choices(transponders, current):
+    """Enigma2 selection IDs use the catalog's signed tenths of a degree."""
+    names = dict(SAT_NAMES)
+    for tp in transponders:
+        names.setdefault(tp.orb, "")
+    names.setdefault(current, "")
+    for position, label in _receiver_satellites():
+        try:
+            orb = int(position)
+        except (ValueError, TypeError):
+            continue
+        if not -1800 <= orb < 3600:
+            continue
+        if orb > 1800:  # Enigma2 represents 7.0W as 3530.
+            orb -= 3600
+        # Some satellite lists prefix the name with an index and orbit.
+        name = re.sub(r"^\s*(?:\(\d+\)\s*)?(?:\d+(?:[.,]\d+)?\s*°?\s*[EW]\b\s*)?",
+                      "", label or "", flags=re.I).strip()
+        names[orb] = name or names.get(orb, "")
+    return [(str(orb), ("%s %s" % (config.orbital_str(orb), names[orb])).strip())
+            for orb in sorted(names)]
+
+
 def tp_key(tp):
     return (int(tp.freq_khz), tp.pol, int(tp.sr))
 
