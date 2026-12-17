@@ -408,7 +408,7 @@ class TestExtractTp(unittest.TestCase):
             pid=4096, sid=0x3F0, tsid=0xEA68, onid=0,
             namespace=0x0CE4B128, data_pid=4096,
             key="FE6566C9EB28697C", t2mi=True, plp=0, pnr=0,
-            t2mi_pid=4096)
+            t2mi_pid=4096, direct_t2mi=True)
         conf = astracore.build_conf([feed])
         self.assertNotIn('format = "pipe"', conf)
         self.assertNotIn("scripts/abertis", conf)
@@ -422,13 +422,52 @@ class TestExtractTp(unittest.TestCase):
         plain = tpdata.Feed(
             pid=4095, sid=0x1, tsid=0x190, onid=0x7FE,
             namespace=0x00A0AC89, data_pid=4095, t2mi=True,
-            plp=0, pnr=0, t2mi_pid=4095)
+            plp=0, pnr=0, t2mi_pid=4095, direct_t2mi=True)
         plain_conf = astracore.build_conf([plain])
         self.assertNotIn('format = "pipe"', plain_conf)
         self.assertIn(
             'input = "http://localhost:8001/1:0:1:1:190:7FE:A0AC89:0:0:0:"',
             plain_conf)
         self.assertIn("pid = 4095", plain_conf)
+
+    def test_abertis_t2mi_uhd_feed_uses_pipe_then_decap(self):
+        # Hispasat 30W 12583 V RGE2 UHD is an Abertis-encapsulated carrier:
+        # the streamserver output is not plain T2-MI until the abertis pipe
+        # recovers the inner TS, then make_t2mi_decap extracts PID 4096.
+        from Abertis import astracore
+        feed = tpdata.Feed(
+            pid=8008, sid=0x3F0, tsid=0xEA68, onid=0,
+            namespace=0x0CE4B128, data_pid=8008,
+            key="FE6566C9EB28697C", t2mi=True, plp=0, pnr=0,
+            t2mi_pid=4096, direct_t2mi=False)
+        conf = astracore.build_conf([feed])
+        self.assertIn("#biss=FE6566C9EB28697C", conf)
+        self.assertIn('format = "pipe"', conf)
+        self.assertIn("scripts/abertis 8008", conf)
+        self.assertIn('input = "http://0.0.0.0:9997/abertis/pid8008"', conf)
+        self.assertIn("make_t2mi_decap", conf)
+        self.assertIn("plp = 0", conf)
+        self.assertIn("pid = 4096", conf)
+        self.assertLess(conf.index("#biss="), conf.index('format = "pipe"'))
+        self.assertLess(conf.index('format = "pipe"'), conf.index("make_t2mi_decap"))
+
+    def test_builder_marks_direct_and_abertis_t2mi_routes(self):
+        tp_uhd = next(tp for tp in self.tp_list if tp.orb == -300 and tp.freq_khz == 12583140)
+        feeds, _native = builder.build_feeds_for_tp(
+            tp_uhd, [("", "1:0:C:3F0:EA68:0:CE4B128:0:0:0:")],
+            self.pnr, self.fallback, {})
+        from Abertis import astracore
+        self.assertEqual([f.pid for f in feeds], [8008])
+        self.assertTrue(feeds[0].t2mi)
+        self.assertIn('format = "pipe"', astracore.build_conf(feeds))
+        tp_cyprus = next(
+            tp for tp in self.tp_list if tp.orb == 390 and tp.freq_khz == 11760000)
+        feeds, _native = builder.build_feeds_for_tp(
+            tp_cyprus, [("", "1:0:C:65:3E9:0:1862DF1:0:0:0:")],
+            self.pnr, self.fallback, {})
+        self.assertEqual([f.pid for f in feeds], [4096])
+        self.assertTrue(feeds[0].t2mi)
+        self.assertNotIn('format = "pipe"', astracore.build_conf(feeds))
 
     def test_biss_mode_first_when_key_present(self):
         feed = tpdata.Feed(

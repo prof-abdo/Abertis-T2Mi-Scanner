@@ -55,15 +55,35 @@ def feed_blocks(feed, port=config.ASTRA_PORT, tool=config.ABERTIS_TOOL,
             '  },\n'
             '})\n' % (feed.pid, source, tool, feed.pid, port, feed.pid))
     if feed.t2mi:
-        # Standard DVB-S2 T2-MI carriers already carry T2-MI on the data
-        # PID.  Feed the streamserver TS directly to make_t2mi_decap; the
-        # old Abertis TS-header strip (scripts/abertis) removed the TS
-        # framing and made the decapsulator produce 0 bit/s on Dasto/Vidi
-        # 16E and Cyprus DTT 39E.  BISS on the carrier is still applied on
-        # the streamserver input.
-        raw_output = source_url or ("http://localhost:8001/%s" % feed.ref)
+        raw_output = "http://0.0.0.0:%d/abertis/pid%d" % (port, feed.pid)
+        t2mi_source = source_url or ("http://localhost:8001/%s" % feed.ref)
         if feed.key and (biss is None or biss):
-            raw_output += "#biss=%s" % feed.key
+            t2mi_source += "#biss=%s" % feed.key
+        if (feed.direct_t2mi or (
+                getattr(feed, "tp", None) is not None
+                and getattr(feed.tp, "kind", None) == "t2mi")):
+            # Standard DVB-S2 T2-MI carriers (Dasto/Vidi 16E, Cyprus 39E,
+            # RRT 4.8E, ...) already carry T2-MI on the data PID. Feed the
+            # streamserver TS directly to make_t2mi_decap.
+            raw_output = t2mi_source
+        else:
+            # Abertis-encapsulated T2-MI carriers (e.g. 12583 V RGE2 UHD)
+            # need the abertis pipe first: it strips the outer TS headers
+            # and recovers the inner TS that make_t2mi_decap then reads.
+            blocks.append(
+                'make_channel({\n'
+                '  name = "Abertis PID %d",\n'
+                '  input = {\n'
+                '    "%s",\n'
+                '  },\n'
+                '  transform = {{\n'
+                '    format = "pipe",\n'
+                '    command = "%s %d",\n'
+                '  }},\n'
+                '  output = {\n'
+                '    "%s",\n'
+                '  },\n'
+                '})\n' % (feed.pid, t2mi_source, tool, feed.pid, raw_output))
         plp = feed.plp if feed.plp is not None else 0
         pnr = feed.pnr if feed.pnr is not None else 0
         tpid = feed.t2mi_pid if feed.t2mi_pid is not None else 4096

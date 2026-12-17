@@ -1,19 +1,25 @@
 [CENTER][SIZE=6][B]Abertis / T2Mi Scanner[/B][/SIZE]
 [SIZE=5]Scan Abertis, T2-MI & Multistream channels on OpenATV — Arabic, French, English and German UI[/SIZE]
-[SIZE=4]Version 1.6.3 — no OSCam, no ready-made channel lists[/SIZE][/CENTER]
+[SIZE=4]Version 1.6.4 — no OSCam, no ready-made channel lists[/SIZE][/CENTER]
+
+[B]New in 1.6.4 | Restore RGE2 UHD channels on Hispasat 30°W[/B]
+[LIST]
+[*]Fixed missing UHD channels: 12583 V is an Abertis-encapsulated T2-MI carrier and needs the Abertis pipe before make_t2mi_decap again (restored only for this type).
+[*]Direct standard T2-MI carriers (16°E Vidi TV, 39°E Cyprus DTT, 4.8°E Megogo) keep the direct input path without the pipe.
+[/LIST]
 
 [B]New in 1.6.3 | Correct tuner selection on multi-tuner receivers[/B]
 [LIST]
 [*]Fixed scan and signal test tuner selection to use a DVB-S tuner configured for the target satellite instead of always using the first tuner (feid=0).
-[*]Example: on a DM920 with tuner A for Badr/Astra 19E/Hotbird/Nilesat and tuner B for Hispasat 30W, scanning 30W now uses tuner B.
+[*]Example: on a DM920 with tuner A for Badr/Astra 19°E/Hotbird/Nilesat and tuner B for Hispasat 30°W, scanning 30°W now uses tuner B.
 [*]If no tuner lists the target satellite, the plugin falls back to the first tuner as before.
 [/LIST]
 
-[B]New in 1.6.2 | Standard T2-MI extraction fix and updated 16?E / 39?E transponders[/B]
+[B]New in 1.6.2 | Standard T2-MI extraction fix and updated 16°E / 39°E transponders[/B]
 [LIST]
-[*]Fixed T2-MI extraction on 16.0?E and 39.0?E: the scanner now feeds the streamserver transport stream directly to make_t2mi_decap, without the extra Abertis pipe that produced 0 Kbit/s.
-[*]Updated 16.0?E 11402 V (Vidi TV): 17500 ? 3/4 ? 8PSK ? PLP 0 ? PID 4095.
-[*]Updated 39.0?E to 11760 H and 11779 H (Cyprus DTT): 16515 ? 5/6 ? 8PSK ? PLS Gold 242133 ? PLP 0 ? PID 4096.
+[*]Fixed T2-MI extraction on 16.0°E and 39.0°E: the scanner now feeds the streamserver transport stream directly to make_t2mi_decap, without the extra Abertis pipe that produced 0 Kbit/s.
+[*]Updated 16.0°E 11402 V (Vidi TV): 17500 — 3/4 — 8PSK — PLP 0 — PID 4095.
+[*]Updated 39.0°E to 11760 H and 11779 H (Cyprus DTT): 16515 — 5/6 — 8PSK — PLS Gold 242133 — PLP 0 — PID 4096.
 [*]Set Roll-off 0.20 and Pilot On for these three transponders, with automatic catalog upgrade to v14.
 [/LIST]
 
@@ -144,11 +150,11 @@ https://github.com/prof-abdo/Abertis-T2Mi-Scanner/releases/latest
 [*]Install it as root, replacing the filename with your version:
 [/LIST]
 
-[CODE]opkg install /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.3_all.ipk[/CODE]
+[CODE]opkg install /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.4_all.ipk[/CODE]
 
 From a USB stick:
 
-[CODE]opkg install /media/usb/enigma2-plugin-systemplugins-abertisscanner_1.6.3_all.ipk[/CODE]
+[CODE]opkg install /media/usb/enigma2-plugin-systemplugins-abertisscanner_1.6.4_all.ipk[/CODE]
 
 [B]Method 3 — Image local installer (image dependent):[/B]
 
@@ -168,7 +174,7 @@ From a USB stick:
 
 [B]Optional checksum check:[/B]
 
-[CODE]sha256sum /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.3_all.ipk[/CODE]
+[CODE]sha256sum /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.4_all.ipk[/CODE]
 
 Compare the result with the digest published on the release page.
 
@@ -309,8 +315,9 @@ Check the internet connection and confirm that Auto updates is ON under MENU →
 [SIZE=5][B]Changelog highlights[/B][/SIZE]
 
 [LIST]
+[*][B]1.6.4:[/B] Restore the Abertis pipe for the 12583 V UHD T2-MI feed while keeping standard T2-MI direct.
 [*][B]1.6.3:[/B] Select the DVB-S tuner configured for the target satellite on multi-tuner receivers.
-[*][B]1.6.2:[/B] Direct T2-MI extraction on 16?E and 39?E, updated carrier parameters and catalog v14.
+[*][B]1.6.2:[/B] Direct T2-MI extraction on 16°E and 39°E, updated carrier parameters and catalog v14.
 [*][B]1.6.1:[/B] Italian MIS streams 14, 15 and 17 on Eutelsat 9B.
 [*][B]1.6.0:[/B] OpenPLi satellite picker, Astra 4A RRT discovery, Cyrillic names, save protection and preserved direct playback routes after partial scans.
 [*][B]1.5.21:[/B] SatFinder and Test Signal now share the Yellow button, with manual tuning and an optional double chime that speeds up with signal quality.
