@@ -75,8 +75,11 @@ startup and daily thereafter. It defers updates while the scanner is open,
 during scans or recordings, and retries after 15 minutes. After a successful
 update, restart the GUI at your convenience to load the new version.
 
-Select satellites with **OK**, check signal with **Yellow**, start scanning
-with **Green** or manage transponders with **Blue**.
+Highlight a satellite and press **OK** or **Green** to scan it directly.
+**Find data PIDs in lamedb** runs once when you press **OK**.
+Version 1.6.9 restores the full satellite list once on upgrade. Use
+**Show / hide satellites** to save new visibility preferences.
+Press **Blue** for TP Manager, then **OK** to scan a transponder or **Blue** to edit it.
 
 ### SatFinder
 
@@ -85,10 +88,9 @@ pauses while the tuner measures the selected carrier. Left/right changes
 satellite, up/down changes transponder, and OK retunes. Selection
 tunes automatically using the receiver's satellite configuration.
 
-**Green → Test Signal** checks the selected satellites (all if none are
-checked) with live meters. On completion, the scanner keeps only locked
-transponders. Exit cancels without applying partial results. Changing the
-satellite selection clears the filter.
+**Green → Test Signal** checks reception with live meters. After a successful
+test, the scanner filters the tested satellite to locked transponders.
+Exit cancels without applying partial results.
 
 Blue opens **Manual TP** (MHz, kSym/s, H/V, FEC, DVB-S/S2, modulation,
 roll-off, pilot, MIS/PLS and T2-MI). Press green to try the settings

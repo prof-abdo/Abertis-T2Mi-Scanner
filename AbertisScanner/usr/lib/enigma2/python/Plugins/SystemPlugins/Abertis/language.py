@@ -139,9 +139,7 @@ STRINGS = {
     "No transponders with signal left. Run the signal test again or check the dish position.": (
         "Aucun signal. Relancez le test ou vérifiez l’antenne.", "لا توجد إشارة. أعد الاختبار أو تحقق من اتجاه الطبق.",
         "Kein Signal. Test wiederholen oder Antenne prüfen."),
-    "Select a satellite (OK), then press GREEN to scan.": (
-        "Sélectionnez un satellite avec OK, puis appuyez sur VERT.", "اختر قمراً بزر OK ثم اضغط الزر الأخضر للبحث.",
-        "Mit OK einen Satelliten wählen, dann GRÜN drücken."),
+    "OK   Scan": ("OK   Rechercher", "OK   بحث", "OK   Scannen"),
     "No Abertis data services found in lamedb.\nRun a normal transponder scan first.": (
         "Aucune donnée Abertis dans lamedb.\nLancez d’abord une recherche normale.",
         "لم يتم العثور على بيانات Abertis في lamedb.\nقم ببحث عادي أولا.",
@@ -154,7 +152,8 @@ STRINGS = {
         "Enosat : %d ajoutés, %d modifiés (%d au total).", "Enosat: إضافة %d وتحديث %d (المجموع %d).",
         "Enosat: %d neu, %d aktualisiert (%d insgesamt)."),
     "TP Manager": ("Gestion des TP", "إدارة الترددات", "TP-Verwaltung"),
-    "Satellite selection": ("Sélection des satellites", "اختيار الأقمار", "Satellitenauswahl"),
+    "Satellites": ("Satellites", "الأقمار", "Satelliten"),
+    "Visibility": ("Visibilité", "الظهور", "Sichtbarkeit"),
     "Satellites selected: %d / %d     •     Transponders: %d": (
         "Satellites sélectionnés : %d / %d     •     Transpondeurs : %d",
         "الأقمار المختارة: %d / %d     •     الترددات: %d", "Satelliten: %d / %d     •     Transponder: %d"),

@@ -29,8 +29,8 @@ REMOTE = (("red", "#ff626f"), ("green", "#52df92"),
           ("yellow", "#ffcf58"), ("blue", "#589cff"))
 
 # Heading and cell positions share the same column definitions.
-SAT = (("", 22), ("Orbit", 112), ("Satellite", 302), ("TPs", 766),
-       ("PIDs", 878), ("System", 1000))
+SAT = (("Orbit", 22), ("Satellite", 212), ("TPs", 686),
+       ("PIDs", 798), ("System", 920))
 TP = (("Orbit", 24), ("Frequency", 212), ("Transponder", 488),
       ("Symbol rate", 1240), ("FEC", 1490), ("PIDs", 1644))
 CH = (("Channel", 20), ("Type", 452), ("Codec", 582), ("PID", 794),
@@ -231,9 +231,8 @@ def table_list(screen, name):
         for i, value in enumerate(cells):
             x = columns[i][1]
             end = columns[i + 1][1] if i + 1 < len(cells) else width - 18
-            badge = (name == "ch_list" and i in (1, 4)) or (
-                name == "sat_list" and i == 0 and len(cells) > 1)
-            primary = (name, i) in (("sat_list", 2), ("ch_list", 0), ("tp_list", 1))
+            badge = name == "ch_list" and i in (1, 4)
+            primary = (name, i) in (("sat_list", 1), ("ch_list", 0), ("tp_list", 1))
             accent = GOLD if value == "UHD" else MINT if value in ("NEW", "LIVE", "ON") else CYAN
             row.append(MultiContentEntryText(
                 pos=(round(x * sx), round((step - 38) * sy / 2) if badge else 0),

@@ -73,7 +73,7 @@ def _report_summary(counts, added, failed, tps, elapsed, ok, total):
 class SatSelection(object):
     """Satellite list visibility state only (no ON/OFF scan selection)."""
 
-    def __init__(self, groups, hidden=None, auto=False):
+    def __init__(self, groups, hidden=None):
         self.groups = groups  # [(orb, [Transponder])]
         self.known = [orb for orb, _tps in groups]
         self.hidden = set()
@@ -84,7 +84,9 @@ class SatSelection(object):
                 continue
             if orb in self.known:
                 self.hidden.add(orb)
-        self.auto = bool(auto)
+
+    def visibility(self, orb):
+        return _("Hidden") if orb in self.hidden else _("Visible")
 
     def visible_orbs(self):
         return [orb for orb in self.known if orb not in self.hidden]
@@ -124,7 +126,7 @@ def filter_locked_transponders(tps, locked_keys):
 def build_sat_rows(groups, selection, signal_summary=None, hide_mode=False):
     """Rows: [(label, kind, orb)].
 
-    kind = sat|auto|sync|visibility|visibility_done.
+    kind = sat|auto|sync|visibility|visibility_all|visibility_done.
     """
     rows = []
     if hide_mode:
@@ -135,10 +137,7 @@ def build_sat_rows(groups, selection, signal_summary=None, hide_mode=False):
     for orb, tps in shown:
         kinds = ",".join(sorted({tp.title_kind for tp in tps}))
         pid_count = sum(len(tp.pids) for tp in tps)
-        if hide_mode:
-            mark = "[x]  " if orb not in selection.hidden else "[ ]  "
-        else:
-            mark = ""
+        mark = selection.visibility(orb) + "  " if hide_mode else ""
         rows.append(("%s%s  %s  ·  %s  ·  %s" % (
             mark, config.orbital_str(orb),
             tpdata.sat_name(orb).ljust(14),
@@ -148,9 +147,7 @@ def build_sat_rows(groups, selection, signal_summary=None, hide_mode=False):
         rows.append((_("Show all satellites"), "visibility_all", None))
         rows.append((_("Done"), "visibility_done", None))
         return rows
-    mark = "[x]" if selection.auto else "[ ]"
-    rows.append(("%s %s" % (mark, _("Find data PIDs in lamedb")),
-                 "auto", None))
+    rows.append((_("Find data PIDs in lamedb"), "auto", None))
     rows.append((_("Sync Enosat"), "sync", None))
     visibility_label = _("Show / hide satellites")
     if signal_summary:
@@ -161,20 +158,25 @@ def build_sat_rows(groups, selection, signal_summary=None, hide_mode=False):
     return rows
 
 
-def _load_state():
+def _load_state(groups):
     try:
         with open(config.STATE_FILE, "r", encoding="utf-8") as f:
             data = json.load(f)
-        return data.get("hidden") or [], bool(data.get("auto", False))
+        if data.get("visibility_version") == 1:
+            return SatSelection(groups, hidden=data.get("hidden"))
     except Exception:
-        return [], False
+        return SatSelection(groups)
+    # Older lists could contain every orbit except the last selected one.
+    selection = SatSelection(groups)
+    _save_state(selection)
+    return selection
 
 
 def _save_state(selection):
     try:
         payload = {
             "hidden": sorted(int(o) for o in selection.hidden),
-            "auto": bool(selection.auto),
+            "visibility_version": 1,
         }
         manifest.atomic_write(
             config.STATE_FILE,
@@ -517,8 +519,7 @@ class AbertisSatSelectScreen(Screen):
             self.version, self.transponders = load_transponders(
                 config.DEFAULT_TP_JSON)
         self._reload_groups()
-        hidden, auto = _load_state()
-        self.selection = SatSelection(self.groups, hidden=hidden, auto=auto)
+        self.selection = _load_state(self.groups)
         self.hide_mode = False
         self._signal_ok = None
         self._signal_summary = None
@@ -563,11 +564,7 @@ class AbertisSatSelectScreen(Screen):
         self.session.openWithCallback(self._menu_closed, AbertisMenuScreen)
 
     def _menu_closed(self, *args):
-        self["session_badge"].setText(_("Satellite selection"))
         self["menu_hint"].setText("MENU   " + _("Settings"))
-        for title, offset in ui.SAT:
-            if title:
-                self["col_%d" % offset].setText(_(title))
         for key, title in zip(("red", "green", "yellow", "blue"),
                               ("Close", "Scan", "SatFinder", "TP Manager")):
             self["key_" + key].setText(_(title))
@@ -592,6 +589,11 @@ class AbertisSatSelectScreen(Screen):
             self.selection.hidden.intersection_update(self.selection.known)
 
     def _refresh(self):
+        self["session_badge"].setText(
+            _("Show / hide satellites") if self.hide_mode else _("Satellites"))
+        for title, offset in ui.SAT:
+            self["col_%d" % offset].setText(
+                _("Visibility") if self.hide_mode and title == "System" else _(title))
         self.rows = build_sat_rows(
             self.groups, self.selection,
             signal_summary=getattr(self, "_signal_summary", None),
@@ -602,14 +604,9 @@ class AbertisSatSelectScreen(Screen):
         for text, kind, orb in self.rows:
             if kind == "sat":
                 tps = self._by_orbit[orb]
-                if self.hide_mode:
-                    marker = ("[x]" if orb not in self.selection.hidden
-                              else "[ ]")
-                else:
-                    marker = ""
-                cells = (marker,
-                         config.orbital_str(orb), tpdata.sat_name(orb), len(tps),
+                cells = (config.orbital_str(orb), tpdata.sat_name(orb), len(tps),
                          sum(len(tp.pids) for tp in tps),
+                         self.selection.visibility(orb) if self.hide_mode else
                          "/".join(sorted({tp.title_kind for tp in tps})))
             else:
                 cells = (text,)
@@ -630,15 +627,15 @@ class AbertisSatSelectScreen(Screen):
         if not row:
             return
         kind, orb = row[1:]
+        self["key_green"].setText(
+            _("Scan") if not self.hide_mode and kind in ("sat", "auto") else "")
         if kind == "sat":
             tps = self._by_orbit[orb]
             heading, name = config.orbital_str(orb), tpdata.sat_name(orb)
             detail = _("%d transponders   /   %d PIDs") % (
                 len(tps), sum(len(tp.pids) for tp in tps))
             if self.hide_mode:
-                detail += "   /   " + (
-                    _("Visible") if orb not in self.selection.hidden
-                    else _("Hidden"))
+                detail += "   /   " + self.selection.visibility(orb)
                 tip = _("OK   Hide / show satellite")
             else:
                 tip = _("OK   Scan satellite")
@@ -654,7 +651,7 @@ class AbertisSatSelectScreen(Screen):
                 "visibility_done": (_("Done"),
                                     _("Choose which satellites appear in the list")),
             }[kind]
-            tip = _("OK   Apply")
+            tip = _("OK   Scan") if kind == "auto" else _("OK   Apply")
         for key, value in zip(("orbit_pos", "orbit_name", "orbit_detail", "tip_lbl"),
                               (heading, name, detail, tip)):
             self[key].setText(value)
@@ -715,20 +712,14 @@ class AbertisSatSelectScreen(Screen):
             return
         if kind == "sat":
             self._scan_satellite(orb)
-            return
-        if kind == "auto":
-            self._signal_ok = self._signal_summary = None
-            self.selection.auto = not self.selection.auto
+        elif kind == "auto":
+            self._auto_detect()
         elif kind == "sync":
             self._on_sync_enosat()
-            return
         elif kind == "visibility":
             self.hide_mode = True
             self._refresh()
             self._focus_top_row()
-            return
-        _save_state(self.selection)
-        self._refresh()
 
     def _focus_top_row(self):
         try:
@@ -772,35 +763,22 @@ class AbertisSatSelectScreen(Screen):
                           full_scan=self._signal_ok is None)
 
     def _on_scan(self):
-        _save_state(self.selection)
-        if self.selection.auto:
-            fallback = tpdata.load_fallback_feeds()
-            pnr = _load_pnr()
-            cw = keys_mod.read_softcam_keys()
-            auto_feeds = builder.auto_detect_feeds(
-                pnr=pnr, fallback=fallback, cw_by_sid=cw)
-            if not auto_feeds:
-                self.session.open(
-                    MessageBox,
-                    _("No Abertis data services found in lamedb.\n"
-                      "Run a normal transponder scan first."),
-                    MessageBox.TYPE_INFO)
-                return
-            self.session.open(
-                AbertisScannerScreen, [], auto_feeds=auto_feeds)
-            return
         row = self._current_row()
-        if row is not None and row[1] == "sat":
-            self._scan_satellite(row[2])
+        if row and row[1] in ("sat", "auto") and not self.hide_mode:
+            self._on_ok()
+
+    def _auto_detect(self):
+        auto_feeds = builder.auto_detect_feeds(
+            pnr=_load_pnr(), fallback=tpdata.load_fallback_feeds(),
+            cw_by_sid=keys_mod.read_softcam_keys())
+        if not auto_feeds:
+            self.session.open(
+                MessageBox,
+                _("No Abertis data services found in lamedb.\n"
+                  "Run a normal transponder scan first."),
+                MessageBox.TYPE_INFO)
             return
-        visible = self.selection.visible_groups()
-        if visible:
-            self._scan_satellite(visible[0][0])
-            return
-        self.session.open(
-            MessageBox,
-            _("Select a satellite (OK), then press GREEN to scan."),
-            MessageBox.TYPE_INFO)
+        self.session.open(AbertisScannerScreen, [], auto_feeds=auto_feeds)
 
     def _on_manager(self):
         self.session.openWithCallback(
@@ -823,9 +801,7 @@ class AbertisSatSelectScreen(Screen):
             return
         row = self._current_row()
         orb = row[2] if row and row[1] == "sat" else None
-        if self.selection.auto:
-            checked = set()
-        elif orb is not None:
+        if orb is not None:
             checked = {orb}
         else:
             checked = set(self.selection.visible_orbs())
@@ -843,8 +819,6 @@ class AbertisSatSelectScreen(Screen):
         locked_keys = {key for key, ok in results.items() if ok}
         self._signal_ok = locked_keys
         self._signal_summary = (len(locked_keys), len(results))
-        self.selection.auto = False
-        _save_state(self.selection)
         self._refresh()
         self.session.open(
             MessageBox,

@@ -1148,8 +1148,10 @@ class TestScreens(unittest.TestCase):
         self.assertEqual(len([r for r in hide_rows if r[1] == "sat"]), len(groups))
         hidden_row = next(r for r in hide_rows if r[1] == "sat" and r[2] == 390)
         visible_row = next(r for r in hide_rows if r[1] == "sat" and r[2] == -300)
-        self.assertTrue(hidden_row[0].startswith("[ ]"))
-        self.assertTrue(visible_row[0].startswith("[x]"))
+        self.assertTrue(hidden_row[0].startswith("Hidden"))
+        self.assertTrue(visible_row[0].startswith("Visible"))
+        for text, _, _ in rows + hide_rows:
+            self.assertNotRegex(text, r"\[[x ]\]")
         self.assertEqual(hide_rows[-1][1], "visibility_done")
 
     def test_sat_select_screen_instantiates(self):
@@ -1258,7 +1260,7 @@ class TestScreens(unittest.TestCase):
             self.assertIn(-300,
                           [r[2] for r in reopened.rows if r[1] == "sat"])
 
-    def test_hide_mode_renders_marker_and_show_all(self):
+    def test_hide_mode_renders_status_and_show_all(self):
         from unittest.mock import patch
         m = self.screen_mod
         captured = []
@@ -1269,14 +1271,14 @@ class TestScreens(unittest.TestCase):
                              captured.append((text, cells)) or text):
             screen = m.AbertisSatSelectScreen(FakeSession())
             normal_cells = next(cells for text, cells in captured
-                                if len(cells) > 1 and cells[1] == "30.0W")
-            self.assertEqual(normal_cells[0], "")
+                                if "30.0W" in cells)
+            self.assertEqual(normal_cells[0], "30.0W")
             screen.selection.hidden.add(-300)
             screen.hide_mode = True
             screen._refresh()
             hidden_cells = [cells for text, cells in captured
-                            if len(cells) > 1 and cells[1] == "30.0W"][-1]
-            self.assertEqual(hidden_cells[0], "[ ]")
+                            if "30.0W" in cells][-1]
+            self.assertIn("Hidden", hidden_cells)
             screen.selection.hidden.add(260)
             screen._refresh()
             all_index = next(
@@ -1286,21 +1288,45 @@ class TestScreens(unittest.TestCase):
             screen._on_ok()
             self.assertEqual(screen.selection.hidden, set())
 
-    def test_old_state_ignores_checked_and_keeps_hidden_satellites(self):
+    def test_upgrade_restores_all_satellites_once(self):
         from unittest.mock import patch
         m = self.screen_mod
         with tempfile.TemporaryDirectory() as folder, patch.multiple(
                 m.config, STATE_FILE=folder + "/state.json"):
             Path(m.config.STATE_FILE).write_text(
-                '{"checked": [48, 390], "hidden": [260], "auto": false}',
+                '{"checked":[48], "hidden":[-140,-50,-8,48,90,160,235,260,'
+                '330,390,400,530,550], "auto":true}',
                 encoding="utf-8")
             screen = m.AbertisSatSelectScreen(FakeSession())
-            self.assertEqual(screen.selection.hidden, {260})
-            self.assertFalse(hasattr(screen.selection, "selected"))
-            visible = [r[2] for r in screen.rows if r[1] == "sat"]
-            self.assertNotIn(260, visible)
-            self.assertIn(48, visible)
-            self.assertGreater(len(visible), 1)
+            self.assertEqual(len([r for r in screen.rows if r[1] == "sat"]), 14)
+            saved = Path(m.config.STATE_FILE).read_text(encoding="utf-8")
+            self.assertNotIn("auto", saved)
+            self.assertNotIn("checked", saved)
+            screen["sat_list"].setCurrentIndex(len(screen.rows) - 1)
+            screen._on_ok()
+            screen._on_ok()
+            screen._on_cancel()
+            reopened = m.AbertisSatSelectScreen(FakeSession())
+            self.assertEqual(reopened.selection.hidden, {-300})
+
+    def test_auto_ok_scans_once_without_redirecting_green(self):
+        from unittest.mock import patch
+        m = self.screen_mod
+        session = FakeSession()
+        feeds = [object()]
+        with tempfile.TemporaryDirectory() as folder, patch.multiple(
+                m.config, STATE_FILE=folder + "/state.json"), \
+                patch.object(m.builder, "auto_detect_feeds", return_value=feeds), \
+                patch.object(m.keys_mod, "read_softcam_keys", return_value={}):
+            screen = m.AbertisSatSelectScreen(session)
+            screen["sat_list"].setCurrentIndex(next(
+                i for i, r in enumerate(screen.rows) if r[1] == "auto"))
+            screen._on_ok()
+            self.assertEqual(len(session.opened), 1)
+            self.assertIs(session.opened[0][2]["auto_feeds"], feeds)
+            screen["sat_list"].setCurrentIndex(0)
+            screen._on_scan()
+            self.assertEqual({tp.orb for tp in session.opened[-1][1][0]}, {-300})
 
     def test_manager_screen_instantiates(self):
         screen = self.screen_mod.AbertisTpManagerScreen(FakeSession())
