@@ -1,6 +1,14 @@
 [CENTER][SIZE=6][B]Abertis / T2Mi Scanner[/B][/SIZE]
 [SIZE=5]Scan Abertis, T2-MI & Multistream channels on OpenATV — Arabic, French, English and German UI[/SIZE]
-[SIZE=4]Version 1.6.4 — no OSCam, no ready-made channel lists[/SIZE][/CENTER]
+[SIZE=4]Version 1.6.5 — no OSCam, no ready-made channel lists[/SIZE][/CENTER]
+
+[B]New in 1.6.5 | Fix same-PID transponders overwriting each other[/B]
+[LIST]
+[*]Fixed a transponder disappearing when scanning another transponder on the same satellite: on 39°E both 11760 H and 11779 H use outer PID 4096, and several 4.8°E muxes use 4096/4097. The plugin identified the playback route by PID alone, so scanning the second transponder replaced the first route. Each transponder now gets a unique route and Lua identifier based on satellite, frequency and polarity in both astra.conf and the bouquet.
+[*]Scanning multiple transponders on the same satellite now keeps the channels of all of them, and partial scans preserve routes belonging to other transponders.
+[*]Automatic upgrade from old PID-only configs: rescanning a previously stored transponder replaces its legacy block with the new unique route while a saved transponder sharing the same PID stays active.
+[*]No catalog changes (remains v14) and no OSCam dependency; channel names come from live broadcast tables and keys from SoftCam.Key with the existing fallback.
+[/LIST]
 
 [B]New in 1.6.4 | Restore RGE2 UHD channels on Hispasat 30°W[/B]
 [LIST]
@@ -150,11 +158,11 @@ https://github.com/prof-abdo/Abertis-T2Mi-Scanner/releases/latest
 [*]Install it as root, replacing the filename with your version:
 [/LIST]
 
-[CODE]opkg install /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.4_all.ipk[/CODE]
+[CODE]opkg install /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.5_all.ipk[/CODE]
 
 From a USB stick:
 
-[CODE]opkg install /media/usb/enigma2-plugin-systemplugins-abertisscanner_1.6.4_all.ipk[/CODE]
+[CODE]opkg install /media/usb/enigma2-plugin-systemplugins-abertisscanner_1.6.5_all.ipk[/CODE]
 
 [B]Method 3 — Image local installer (image dependent):[/B]
 
@@ -174,7 +182,7 @@ From a USB stick:
 
 [B]Optional checksum check:[/B]
 
-[CODE]sha256sum /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.4_all.ipk[/CODE]
+[CODE]sha256sum /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.5_all.ipk[/CODE]
 
 Compare the result with the digest published on the release page.
 
@@ -315,6 +323,7 @@ Check the internet connection and confirm that Auto updates is ON under MENU →
 [SIZE=5][B]Changelog highlights[/B][/SIZE]
 
 [LIST]
+[*][B]1.6.5:[/B] Unique per-transponder routes for feeds sharing an outer PID (e.g. 39°E and 4.8°E), with partial-scan retention and legacy config upgrade.
 [*][B]1.6.4:[/B] Restore the Abertis pipe for the 12583 V UHD T2-MI feed while keeping standard T2-MI direct.
 [*][B]1.6.3:[/B] Select the DVB-S tuner configured for the target satellite on multi-tuner receivers.
 [*][B]1.6.2:[/B] Direct T2-MI extraction on 16°E and 39°E, updated carrier parameters and catalog v14.

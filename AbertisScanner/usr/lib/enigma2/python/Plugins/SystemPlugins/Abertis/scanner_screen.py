@@ -1489,14 +1489,18 @@ class AbertisScannerScreen(Screen):
                 slot["native"].append((name, ref))
                 seen_native.add(ref)
         slot["services"].extend(extracted.services)
-        working = {getattr(feed, "pid", None): feed
+        working = {astracore.feed_route_path(feed): feed
                    for feed in getattr(extracted, "ok_feeds", [])}
+        ok_pids = set(extracted.feeds_ok)
+        use_keys = bool(working)
         for feed in extracted.feeds:
-            if feed.pid in extracted.feeds_ok:
-                self.failed.pop((orb, feed.pid), None)
-                self.ok_feeds[feed.pid] = working.get(feed.pid, feed)
-            elif feed.pid not in self.ok_feeds:
-                self.failed[orb, feed.pid] = feed
+            key = astracore.feed_route_path(feed)
+            succeeded = (key in working) if use_keys else (feed.pid in ok_pids)
+            if succeeded:
+                self.failed.pop((orb, key), None)
+                self.ok_feeds[key] = working.get(key, feed)
+            elif key not in self.ok_feeds:
+                self.failed[(orb, key)] = feed
         self.total_channels += len(extracted.services) + len(extracted.native)
         self._feeds_total += len(extracted.feeds)
         self._extract_done = self._extract_total
@@ -1511,9 +1515,18 @@ class AbertisScannerScreen(Screen):
         except Exception:
             pass
         self._update_metrics()
-        slot.setdefault("scanned", set()).update(f.pid for f in extracted.feeds)
-        if job["tp"] is not None:
-            slot["scanned"].update(job["tp"].pids)
+        scanned = slot.setdefault("scanned", set())
+        scanned.update(astracore.feed_route_path(feed)
+                       for feed in extracted.feeds)
+        tp = job.get("tp")
+        if tp is not None:
+            covered = {getattr(feed, "pid", None) for feed in extracted.feeds}
+            for pid in getattr(tp, "pids", []) or []:
+                if pid not in covered:
+                    scanned.add("tp:%s:%s:%s:pid%s" % (
+                        getattr(tp, "orb", None),
+                        getattr(tp, "freq_khz", None),
+                        getattr(tp, "pol", None), pid))
         if getattr(extracted, "blocked", None):
             self.blocked = extracted.blocked
         if extracted.errors:
@@ -1534,13 +1547,16 @@ class AbertisScannerScreen(Screen):
             radio_path = os.path.join(
                 config.BOUQUET_DIR, config.radio_bouquet_filename(orb))
             native = list(slot["native"])
-            successful = {feed.pid for _, feed in slot["services"]}
+            successful = {astracore.feed_route_path(feed)
+                          for _, feed in slot["services"]}
+            successful_routes = {"/abertis/" + route for route in successful}
             if not self.full_scan or slot["scanned"] - successful:
                 native.extend(bouquet_mod.retained_entries(
-                    _read_bouquet_entries(path), successful, config.ASTRA_CONF))
+                    _read_bouquet_entries(path), successful_routes,
+                    config.ASTRA_CONF))
                 if separate_radio:
                     native.extend(bouquet_mod.retained_entries(
-                        _read_bouquet_entries(radio_path), successful,
+                        _read_bouquet_entries(radio_path), successful_routes,
                         config.ASTRA_CONF))
             entries = bouquet_mod.bouquet_entries(
                 builder._dedupe(slot["services"]), native, path)
@@ -1574,7 +1590,9 @@ class AbertisScannerScreen(Screen):
         self._set_progress(100)
         self.timer.start(30000, False)
         self.session.openWithCallback(self._review_choice, ScanReport, summary,
-                                      sorted(pid for _, pid in self.failed), bool(self.preview_entries))
+                                      sorted(getattr(feed, "pid", 0)
+                                             for feed in self.failed.values()),
+                                      bool(self.preview_entries))
 
     def _review_choice(self, choice=None):
         self.timer.stop()

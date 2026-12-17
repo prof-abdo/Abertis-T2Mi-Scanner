@@ -1,5 +1,6 @@
 import io
 import os
+import re
 import struct
 import sys
 import tempfile
@@ -36,12 +37,19 @@ class FakeAstra(object):
         return True
 
 
+def _pid_from_url(url):
+    match = re.search(r"/pid(\d+)", url)
+    if not match:
+        raise ValueError("no PID in URL: %s" % url)
+    return int(match.group(1))
+
+
 class FakeParser(object):
     def __init__(self):
         parser_mod = parser
 
     def parse_url(self, url, timeout=None, deadline=None, max_bytes=None):
-        pid = int(url.split("/pid")[1].split("plp")[0].split("raw")[0])
+        pid = _pid_from_url(url)
         return [parser.Service(
             sid=380 + pid % 10, tsid=0x41B, onid=0x22D4, namespace=0,
             service_type=1, name="tdp HD", provider="RTVE",
@@ -55,7 +63,7 @@ class FlakyParser(FakeParser):
         self.calls = {}
 
     def parse_url(self, url, timeout=None, deadline=None, max_bytes=None):
-        pid = int(url.split("/pid")[1].split("plp")[0].split("raw")[0])
+        pid = _pid_from_url(url)
         self.calls[pid] = self.calls.get(pid, 0) + 1
         if self.calls[pid] <= 2:
             return []
@@ -344,7 +352,7 @@ class TestExtractTp(unittest.TestCase):
         calls = Counter()
         class SlowParser(FakeParser):
             def parse_url(self, url, timeout=None, deadline=None, max_bytes=None):
-                pid = int(url.split("/pid")[1])
+                pid = _pid_from_url(url)
                 calls[pid] += 1
                 if pid == 702 and max_bytes < 6_000_000:
                     return []
@@ -468,6 +476,133 @@ class TestExtractTp(unittest.TestCase):
         self.assertEqual([f.pid for f in feeds], [4096])
         self.assertTrue(feeds[0].t2mi)
         self.assertNotIn('format = "pipe"', astracore.build_conf(feeds))
+
+    def _same_pid_tp_feeds(self):
+        tp_a = next(tp for tp in self.tp_list
+                    if tp.orb == 390 and tp.freq_khz == 11760000)
+        tp_b = next(tp for tp in self.tp_list
+                    if tp.orb == 390 and tp.freq_khz == 11779000)
+        feed_a = tpdata.Feed(
+            pid=4096, sid=0x65, tsid=0x3E9, onid=0, namespace=0x01862DF0,
+            data_pid=4096, t2mi=True, plp=0, pnr=0, t2mi_pid=4096, tp=tp_a)
+        feed_b = tpdata.Feed(
+            pid=4096, sid=0x65, tsid=0x3E9, onid=0, namespace=0x01862E01,
+            data_pid=4096, t2mi=True, plp=0, pnr=0, t2mi_pid=4096, tp=tp_b)
+        return tp_a, tp_b, feed_a, feed_b
+
+    def test_same_outer_pid_on_two_tps_gets_unique_routes_and_blocks(self):
+        from Abertis import astracore, bouquet
+        _, _, feed_a, feed_b = self._same_pid_tp_feeds()
+        self.assertEqual(feed_a.pid, feed_b.pid)
+        route_a = astracore.feed_route_path(feed_a)
+        route_b = astracore.feed_route_path(feed_b)
+        self.assertNotEqual(route_a, route_b)
+        self.assertIn("11760000", route_a)
+        self.assertIn("11779000", route_b)
+        conf = astracore.build_conf([feed_a, feed_b])
+        self.assertEqual(conf.count("make_t2mi_decap"), 2)
+        variables = re.findall(r"^(\w+) = make_t2mi_decap\(", conf, re.M)
+        self.assertEqual(len(set(variables)), 2)
+        channel_names = re.findall(
+            r'make_channel\(\{\s*name = "([^"]+)"', conf)
+        self.assertEqual(len(set(channel_names)), len(channel_names))
+        self.assertIn("/abertis/%s" % route_a, conf)
+        self.assertIn("/abertis/%s" % route_b, conf)
+        self.assertEqual(builder.feed_url(feed_a),
+                         "http://127.0.0.1:9997/abertis/%s" % route_a)
+        self.assertEqual(builder.feed_url(feed_b),
+                         "http://127.0.0.1:9997/abertis/%s" % route_b)
+        svc = parser.Service(1, 10, 1, 0, 1, "Alpha", "HellasSat",
+                              100, 101, 101)
+        self.assertNotEqual(bouquet.service_ref(svc, feed_a),
+                            bouquet.service_ref(svc, feed_b))
+
+    def test_partial_scan_keeps_same_pid_other_tp_and_replaces_same_tp(self):
+        from Abertis import astracore
+        _, _, feed_a, feed_b = self._same_pid_tp_feeds()
+        route_a = astracore.feed_route_path(feed_a)
+        route_b = astracore.feed_route_path(feed_b)
+        astracore.write_conf(self.conf, [feed_a])
+        astracore.write_conf(self.conf, [feed_b])
+        text = Path(self.conf).read_text()
+        self.assertEqual(text.count("make_t2mi_decap"), 2)
+        self.assertIn(feed_a.ref, text)
+        self.assertIn(feed_b.ref, text)
+        self.assertIn("/abertis/%s" % route_a, text)
+        self.assertIn("/abertis/%s" % route_b, text)
+        # Rescanning TP A replaces only A; TP B must remain.
+        astracore.write_conf(self.conf, [feed_a])
+        text = Path(self.conf).read_text()
+        self.assertEqual(text.count("make_t2mi_decap"), 2)
+        self.assertEqual(text.count("/abertis/%s" % route_a), 1)
+        self.assertEqual(text.count("/abertis/%s" % route_b), 1)
+        self.assertIn(feed_a.ref, text)
+        self.assertIn(feed_b.ref, text)
+
+    def test_upgrade_replaces_legacy_same_tp_and_keeps_legacy_other_tp(self):
+        from dataclasses import replace
+        from Abertis import astracore
+        _, _, feed_a, feed_b = self._same_pid_tp_feeds()
+        legacy_a = replace(feed_a, tp=None, direct_t2mi=True)
+        self.assertEqual(astracore.feed_route_path(legacy_a), "pid4096plp0")
+        astracore.write_conf(self.conf, [legacy_a])
+        astracore.write_conf(self.conf, [feed_b])
+        text = Path(self.conf).read_text()
+        self.assertEqual(text.count("make_t2mi_decap"), 2)
+        self.assertIn("/abertis/pid4096plp0", text)
+        self.assertIn(feed_a.ref, text)
+        self.assertIn(feed_b.ref, text)
+        # Rescanning TP A under the new unique route drops its legacy block
+        # while keeping TP B.
+        astracore.write_conf(self.conf, [feed_a])
+        text = Path(self.conf).read_text()
+        self.assertEqual(text.count("make_t2mi_decap"), 2)
+        self.assertNotIn("/abertis/pid4096plp0", text)
+        self.assertIn("/abertis/%s" % astracore.feed_route_path(feed_a), text)
+        self.assertIn("/abertis/%s" % astracore.feed_route_path(feed_b), text)
+
+    def test_extract_feeds_keeps_same_pid_on_two_tps_apart(self):
+        class SamePidParser(FakeParser):
+            def parse_url(self, url, timeout=None, deadline=None, max_bytes=None):
+                alpha = "11760000" in url
+                return [parser.Service(
+                    sid=1 if alpha else 2, tsid=0x41B, onid=0x22D4,
+                    namespace=0, service_type=1,
+                    name="Alpha" if alpha else "Beta", provider="Test",
+                    vpid=4001, apid=4002, pmt_pid=4000)]
+        _, _, feed_a, feed_b = self._same_pid_tp_feeds()
+        args = self._kwargs()
+        args["parser"] = SamePidParser()
+        result = builder.extract_feeds([feed_a, feed_b], **args)
+        self.assertEqual({feed.ref for feed in result.ok_feeds},
+                         {feed_a.ref, feed_b.ref})
+        self.assertEqual({service.name for service, _feed in result.services},
+                         {"Alpha", "Beta"})
+        self.assertEqual(result.feeds_ok, [4096, 4096])
+        self.assertEqual(result.feeds_failed, [])
+
+    def test_finalize_keeps_two_tps_sharing_outer_pid(self):
+        _, _, feed_a, feed_b = self._same_pid_tp_feeds()
+        fake = FakeAstra()
+        self.assertTrue(builder.finalize(
+            [feed_a, feed_b], conf=self.conf, settle=0,
+            astra=fake, manifest=self.manifest))
+        self.assertEqual(len(fake.confs[-1]), 2)
+
+    def test_partial_scan_retains_other_tp_with_same_pid(self):
+        from Abertis import astracore, bouquet
+        _, _, feed_a, feed_b = self._same_pid_tp_feeds()
+        astracore.write_conf(self.conf, [feed_a, feed_b])
+        svc_a = parser.Service(1, 10, 1, 0, 1, "Alpha", "HellasSat",
+                               100, 101, 101)
+        svc_b = parser.Service(2, 20, 2, 0, 1, "Beta", "HellasSat",
+                               200, 201, 201)
+        old = [("Alpha", bouquet.service_ref(svc_a, feed_a)),
+               ("Beta", bouquet.service_ref(svc_b, feed_b))]
+        kept = bouquet.retained_entries(
+            old, {"/abertis/%s" % astracore.feed_route_path(feed_a)},
+            self.conf)
+        self.assertEqual(kept, [old[1]])
 
     def test_biss_mode_first_when_key_present(self):
         feed = tpdata.Feed(
@@ -810,6 +945,31 @@ class TestExtractTp(unittest.TestCase):
         self.assertEqual([f.pid for f in feeds], [2270])
         self.assertEqual(feeds[0].sid, 0x0CC6)
         self.assertEqual(feeds[0].key, "19103C655FDC9CD7")
+
+    def test_auto_detect_keeps_same_pid_for_two_outer_namespaces(self):
+        from Abertis import astracore
+        with open(self.lamedb, "w", encoding="utf-8") as f:
+            f.write(
+                "eDVB services /1/\ntransponders\n/\nservices\n"
+                "0cc6:00ce4000:ea76:0001:1:0\n"
+                "Abertis PID 2270\n"
+                "p:ABERTIS,c:031fff,c:1508de,c:197270,C:2600,f:1\n"
+                "0cc7:00ce4001:ea76:0001:1:0\n"
+                "Abertis PID 2270\n"
+                "p:ABERTIS,c:031fff,c:1508de,c:197270,C:2600,f:1\n"
+                "end\n")
+        feeds = builder.auto_detect_feeds(
+            lamedb=self.lamedb, pnr=self.pnr, fallback=self.fallback,
+            cw_by_sid={})
+        self.assertEqual([f.namespace for f in feeds],
+                         [0x00CE4000, 0x00CE4001])
+        routes = [astracore.feed_route_path(feed) for feed in feeds]
+        self.assertNotEqual(routes[0], routes[1])
+        astracore.write_conf(self.conf, feeds)
+        text = Path(self.conf).read_text()
+        for route in routes:
+            self.assertIn("/abertis/" + route, text)
+        self.assertEqual(text.count('format = "pipe"'), 2)
 
 
 def _ts_packet(pid, payload, pusi=True):

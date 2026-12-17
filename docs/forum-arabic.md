@@ -1,6 +1,14 @@
 [CENTER][SIZE=6][B]Abertis / T2Mi Scanner[/B][/SIZE]
 [SIZE=5]بلوجين عربي لبحث قنوات Abertis وT2-MI وMultistream على OpenATV[/SIZE]
-[SIZE=4]الإصدار 1.6.4 — بدون OSCam[/SIZE][/CENTER]
+[SIZE=4]الإصدار 1.6.5 — بدون OSCam[/SIZE][/CENTER]
+
+[B]جديد الإصدار 1.6.5 | إصلاح تداخل الترددات التي تستعمل نفس PID[/B]
+[LIST]
+[*]إصلاح اختفاء تردد عند البحث على تردد آخر لنفس القمر: على 39°E الترددان 11760 H و11779 H يستخدمان نفس PID الخارجي 4096، وكذلك عدة ترددات على 4.8°E. كان البلوجين يعرّف مسار التشغيل بالـ PID فقط، فيتم استبدال مسار التردد الأول عند البحث على الثاني. أصبح لكل تردد الآن مسار ومعرّف فريدان (حسب القمر والتردد والاستقطاب) في إعداد Astra والباقة.
+[*]البحث على عدة ترددات لنفس القمر أصبح يحتفظ بقنوات كل الترددات، كما يتم الحفاظ على مسارات الترددات الأخرى عند البحث الجزئي.
+[*]ترقية تلقائية من الإعدادات القديمة: عند إعادة البحث على تردد كان محفوظاً سابقاً يُستبدل مساره القديم بالمسار الجديد، بينما يبقى التردد الآخر المحفوظ بنفس PID شغالاً.
+[*]لا تغيير في الكتالوج (يبقى الإصدار 14) ولا حاجة إلى OSCam؛ الأسماء تُستخرج من البث المباشر والمفاتيح من SoftCam.Key مع الـ fallback.
+[/LIST]
 
 [B]جديد الإصدار 1.6.4 | استعادة قنوات RGE2 UHD على Hispasat 30°W[/B]
 [LIST]
@@ -153,11 +161,11 @@ https://github.com/prof-abdo/Abertis-T2Mi-Scanner/releases/latest
 [*]نفّذ الأمر مع تبديل اسم الملف حسب النسخة:
 [/LIST]
 
-[CODE]opkg install /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.4_all.ipk[/CODE]
+[CODE]opkg install /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.5_all.ipk[/CODE]
 
 إذا كان الملف على USB:
 
-[CODE]opkg install /media/usb/enigma2-plugin-systemplugins-abertisscanner_1.6.4_all.ipk[/CODE]
+[CODE]opkg install /media/usb/enigma2-plugin-systemplugins-abertisscanner_1.6.5_all.ipk[/CODE]
 
 [B]الطريقة 3 — من واجهة الصورة (حسب الصورة):[/B]
 
@@ -177,7 +185,7 @@ https://github.com/prof-abdo/Abertis-T2Mi-Scanner/releases/latest
 
 [B]التحقق من سلامة الملف (اختياري):[/B]
 
-[CODE]sha256sum /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.4_all.ipk[/CODE]
+[CODE]sha256sum /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.5_all.ipk[/CODE]
 
 قارن الناتج بالبصمة المعروضة في صفحة الإصدار.
 
@@ -349,6 +357,7 @@ https://github.com/prof-abdo/Abertis-T2Mi-Scanner/releases/latest
 
 [LIST]
 [*][B]1.5.9:[/B] واجهة عربية كاملة، تقرير بحث عربي مرتب، اختبار ترجمة آلي.
+[*][B]1.6.5:[/B] مسار فريد لكل تردد حسب القمر والتردد والاستقطاب لمنع تداخل الترددات التي تستعمل نفس PID (مثل 39°E و4.8°E) مع الحفاظ على القنوات عند البحث الجزئي.
 [*][B]1.6.4:[/B] استعادة مسار Abertis pipe لتردد 12583 V الخاص بقنوات UHD مع إبقاء T2-MI القياسي مباشراً.
 [*][B]1.6.3:[/B] اختيار تيونر DVB-S المضبوط على القمر الهدف في الأجهزة متعددة التيونرات.
 [*][B]1.6.2:[/B] استخراج T2-MI المباشر على 16°E و39°E، تحديث إعدادات الحوامل والكتالوج الإصدار 14.

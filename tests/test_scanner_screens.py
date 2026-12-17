@@ -589,7 +589,80 @@ class TestScreens(unittest.TestCase):
             with patch.object(s, "_start_extract") as extract:
                 s._review_choice("retry")
                 self.assertEqual(extract.call_args.args[0], [bad])
-                self.assertIn(301, s.ok_feeds)
+                self.assertEqual(list(s.ok_feeds.values()), [good])
+
+    def test_two_tps_with_same_pid_keep_both_feeds_and_bouquet_routes(self):
+        from unittest.mock import patch
+        from Abertis import parser as parser_mod
+        m = self.screen_mod
+        tps = m.tpdata.load_transponders(self.config.TP_JSON)[1]
+        tp_a = next(tp for tp in tps
+                    if tp.orb == 390 and tp.freq_khz == 11760000)
+        tp_b = next(tp for tp in tps
+                    if tp.orb == 390 and tp.freq_khz == 11779000)
+        feed_a = m.tpdata.Feed(
+            pid=4096, sid=0x65, tsid=0x3E9, onid=0, namespace=0x01862DF0,
+            data_pid=4096, t2mi=True, plp=0, pnr=0, t2mi_pid=4096, tp=tp_a)
+        feed_b = m.tpdata.Feed(
+            pid=4096, sid=0x65, tsid=0x3E9, onid=0, namespace=0x01862E01,
+            data_pid=4096, t2mi=True, plp=0, pnr=0, t2mi_pid=4096, tp=tp_b)
+        svc_a = parser_mod.Service(1, 10, 1, 0, 1, "Alpha", "HellasSat",
+                                   100, 101, 101)
+        svc_b = parser_mod.Service(2, 20, 2, 0, 1, "Beta", "HellasSat",
+                                   200, 201, 201)
+        with tempfile.TemporaryDirectory() as folder, patch.multiple(
+                m.config, BASE_DIR=folder, BOUQUET_DIR=folder,
+                MANIFEST=folder + "/manifest.json",
+                BOUQUETS_TV=folder + "/bouquets.tv",
+                ASTRA_CONF=folder + "/astra.conf"), patch.object(
+                    m.storage, "options", return_value={
+                        "deep": False, "markers": False, "alphabetic": False,
+                        "separate_radio": False, "keep_order": False}):
+            s = m.AbertisScannerScreen(FakeSession(), [tp_a, tp_b])
+            s._finish_job(s.jobs[0], m.builder.ExtractResult(
+                feeds=[feed_a], feeds_ok=[4096], ok_feeds=[feed_a],
+                services=[(svc_a, feed_a)]))
+            s.job_index = 1
+            s._finish_job(s.jobs[1], m.builder.ExtractResult(
+                feeds=[feed_b], feeds_ok=[4096], ok_feeds=[feed_b],
+                services=[(svc_b, feed_b)]))
+            self.assertEqual(len(s.ok_feeds), 2)
+            self.assertEqual({f.ref for f in s.ok_feeds.values()},
+                             {feed_a.ref, feed_b.ref})
+            s._finish()
+            self.assertEqual(s.phase, "review")
+            entries = next(iter(s.preview_entries.values()))[1]
+            text = "\n".join(block for _rank, _name, block in entries)
+            self.assertIn("/abertis/%s" % m.astracore.feed_route_path(feed_a),
+                          text)
+            self.assertIn("/abertis/%s" % m.astracore.feed_route_path(feed_b),
+                          text)
+
+    def test_retry_result_with_same_pid_marks_only_failed_tp(self):
+        from unittest.mock import Mock, patch
+        m = self.screen_mod
+        tps = m.tpdata.load_transponders(self.config.TP_JSON)[1]
+        tp_a = next(tp for tp in tps
+                    if tp.orb == 390 and tp.freq_khz == 11760000)
+        tp_b = next(tp for tp in tps
+                    if tp.orb == 390 and tp.freq_khz == 11779000)
+        feed_a = m.tpdata.Feed(
+            pid=4096, sid=0x65, tsid=0x3E9, onid=0, namespace=0x01862DF0,
+            data_pid=4096, t2mi=True, plp=0, pnr=0, t2mi_pid=4096, tp=tp_a)
+        feed_b = m.tpdata.Feed(
+            pid=4096, sid=0x65, tsid=0x3E9, onid=0, namespace=0x01862E01,
+            data_pid=4096, t2mi=True, plp=0, pnr=0, t2mi_pid=4096, tp=tp_b)
+        s = m.AbertisScannerScreen(FakeSession(), [tp_a, tp_b])
+        s._finish_job(s.jobs[0], m.builder.ExtractResult(
+            feeds=[feed_a, feed_b], feeds_ok=[4096], feeds_failed=[4096],
+            ok_feeds=[feed_a]))
+        self.assertEqual(list(s.ok_feeds.values()), [feed_a])
+        self.assertEqual([feed for _key, feed in s.failed.items()], [feed_b])
+        with patch.object(m, "Worker"), patch.object(s, "_publish_bouquets"):
+            s._finish()
+            with patch.object(s, "_start_extract") as extract:
+                s._review_choice("retry")
+                self.assertEqual(extract.call_args.args[0], [feed_b])
 
     def test_repeated_exit_after_save_does_not_discard_bouquet(self):
         from unittest.mock import Mock, patch

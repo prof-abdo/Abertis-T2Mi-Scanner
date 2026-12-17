@@ -343,6 +343,8 @@ class Feed:
     # passthrough, True = BISS on the streamserver input, None = not probed.
     use_biss: bool = None
     direct_t2mi: bool = False
+    # Optional route token for feeds without Transponder (auto-detect mode).
+    route_id: str = None
 
     @property
     def ref(self):

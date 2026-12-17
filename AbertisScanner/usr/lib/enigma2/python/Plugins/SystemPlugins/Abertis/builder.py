@@ -87,6 +87,13 @@ def _make_feed(tp, parsed, pid, name, cw_by_sid, fallback):
     elif key and fb.get("key") and fb["key"].upper() != key.upper():
         alt_key = fb["key"]
     t2mi = bool(fb.get("t2mi")) or (tp is not None and tp.kind == "t2mi")
+    route_id = None
+    if tp is None:
+        route_id = "n%08X_%04X_%04X_%04X" % (
+            int(parsed["namespace"]) & 0xFFFFFFFF,
+            int(parsed["tsid"]) & 0xFFFF,
+            int(parsed["onid"]) & 0xFFFF,
+            int(parsed["sid"]) & 0xFFFF)
     return Feed(
         pid=int(pid),
         sid=sid,
@@ -104,6 +111,7 @@ def _make_feed(tp, parsed, pid, name, cw_by_sid, fallback):
             int(pid) if t2mi else None),
         tp=tp,
         scan_name=name or "",
+        route_id=route_id,
     )
 
 
@@ -232,10 +240,8 @@ def _dedupe(services):
 
 
 def feed_url(feed, port=config.ASTRA_PORT):
-    url = "http://127.0.0.1:%d/abertis/pid%d" % (port, feed.pid)
-    if feed.t2mi:
-        url += "plp%d" % (feed.plp if feed.plp is not None else 0)
-    return url
+    return "http://127.0.0.1:%d/abertis/%s" % (
+        port, astra_mod.feed_route_path(feed))
 
 
 def _parse(parser, url, timeout, deadline, max_bytes):
@@ -361,6 +367,9 @@ def extract_feeds(feeds, lamedb=config.LAMEDB, manifest=config.MANIFEST,
     def _timed_out(error):
         return error is not None and "timed out" in str(error).lower()
 
+    def _key(feed):
+        return astra_mod.feed_route_path(feed)
+
     def _run_batch(batch, deadline_override, progress_cb=None, retry=False):
         results = {}
         if not batch:
@@ -395,14 +404,14 @@ def extract_feeds(feeds, lamedb=config.LAMEDB, manifest=config.MANIFEST,
                 if astra.start(astra_bin, conf, pidfile, log) != 0:
                     astra.stop(pidfile, conf)
                     for working in workings:
-                        results[working.pid] = (
+                        results[_key(working)] = (
                             working, [], "astra did not start")
                     continue
                 try:
                     wait = getattr(astra, "wait_ready", None)
                     if wait is not None and not wait(port, timeout=6.0):
                         for working in workings:
-                            results[working.pid] = (
+                            results[_key(working)] = (
                                 working, [], "astra HTTP port not ready")
                         continue
                     if any(working.t2mi for working in workings):
@@ -428,7 +437,7 @@ def extract_feeds(feeds, lamedb=config.LAMEDB, manifest=config.MANIFEST,
                                    for working in workings]
                         for future in as_completed(futures):
                             working, parsed, error = future.result()
-                            results[working.pid] = (working, parsed, error)
+                            results[_key(working)] = (working, parsed, error)
                             done += 1
                             if progress_cb is not None:
                                 try:
@@ -448,16 +457,17 @@ def extract_feeds(feeds, lamedb=config.LAMEDB, manifest=config.MANIFEST,
     chosen = {}
     errors = {}
     for feed, mode in initial:
+        key = _key(feed)
         working, parsed, error = results.get(
-            feed.pid, (feed, [], "no result"))
+            key, (feed, [], "no result"))
         good = _named(parsed)
         label = "t2mi" if mode is None else ("biss" if mode else "plain")
         if good:
-            chosen[feed.pid] = (working, good)
+            chosen[key] = (working, good)
             _log("feed %d: %s mode detected %d named services" % (
                 feed.pid, label, len(good)))
         else:
-            errors[feed.pid] = error
+            errors[key] = error
             _log("feed %d: %s mode no named services%s" % (
                 feed.pid, label,
                 " (%s)" % error if error is not None else ""))
@@ -465,22 +475,23 @@ def extract_feeds(feeds, lamedb=config.LAMEDB, manifest=config.MANIFEST,
     # Plain fallback only for BISS feeds that failed: some broadcasters
     # leave the outer mux clear even when the scan flags it BISS.
     fallback = [(feed, False) for feed, mode in initial
-                if feed.pid not in chosen and mode is True
-                and not _timed_out(errors.get(feed.pid))]
+                if _key(feed) not in chosen and mode is True
+                and not _timed_out(errors.get(_key(feed)))]
     if fallback:
         _log("extract: plain fallback for %s" % ",".join(
             str(feed.pid) for feed, _ in fallback))
         fb_results = _run_batch(fallback, deadline)
         for feed, _mode in fallback:
+            key = _key(feed)
             working, parsed, error = fb_results.get(
-                feed.pid, (feed, [], "no result"))
+                key, (feed, [], "no result"))
             good = _named(parsed)
             if good:
-                chosen[feed.pid] = (working, good)
+                chosen[key] = (working, good)
                 _log("feed %d: plain fallback detected %d named services" % (
                     feed.pid, len(good)))
             else:
-                errors[feed.pid] = error
+                errors[key] = error
                 _log("feed %d: plain fallback no named services%s" % (
                     feed.pid,
                     " (%s)" % error if error is not None else ""))
@@ -489,41 +500,43 @@ def extract_feeds(feeds, lamedb=config.LAMEDB, manifest=config.MANIFEST,
     # Retry failed carriers once with the catalogue key before giving up.
     key_retry = [(replace(feed, key=feed.alt_key, use_biss=True), True)
                  for feed, _mode in initial
-                 if feed.pid not in chosen and getattr(feed, "alt_key", None)]
+                 if _key(feed) not in chosen and getattr(feed, "alt_key", None)]
     if key_retry and not (cancel_event and cancel_event.is_set()):
         _log("extract: key fallback for %s" % ",".join(
             str(feed.pid) for feed, _ in key_retry))
-        for pid, (working, parsed, error) in _run_batch(
+        for key, (working, parsed, error) in _run_batch(
                 key_retry, deadline).items():
             good = _named(parsed)
             if good:
-                chosen[pid] = (working, good)
+                chosen[key] = (working, good)
                 _log("feed %d: fallback key detected %d named services" % (
-                    pid, len(good)))
+                    working.pid, len(good)))
             else:
-                errors[pid] = error
+                errors[key] = error
 
     # At 24 Mbit/s 2 MB covers <0.7 s. A late SDT can be missed even
     # when another PID on this mux succeeded. Retry only missing inputs.
-    retry = [(feed, mode) for feed, mode in initial if feed.pid not in chosen]
+    retry = [(feed, mode) for feed, mode in initial if _key(feed) not in chosen]
     if retry and not (cancel_event and cancel_event.is_set()):
         _log("extract: extended retry %s" % [f.pid for f, _ in retry])
         if not chosen:
             time.sleep(2.0)
-        for pid, (working, parsed, error) in _run_batch(
+        for key, (working, parsed, error) in _run_batch(
                 retry, deadline * 2, retry=True).items():
             good = _named(parsed)
             if good:
-                chosen[pid] = (working, good)
-                _log("feed %d: retry detected %d named services" % (pid, len(good)))
+                chosen[key] = (working, good)
+                _log("feed %d: retry detected %d named services" % (
+                    working.pid, len(good)))
             else:
-                errors[pid] = error
+                errors[key] = error
 
     for feed in feeds:
-        entry = chosen.get(feed.pid)
+        key = _key(feed)
+        entry = chosen.get(key)
         if entry is None:
             result.feeds_failed.append(feed.pid)
-            error = errors.get(feed.pid)
+            error = errors.get(key)
             result.errors.append("%d: no named services%s" % (
                 feed.pid, " (%s)" % error if error is not None else ""))
             _log("feed %d: no named services (carrier only)" % feed.pid)
@@ -596,9 +609,12 @@ def auto_detect_feeds(lamedb=config.LAMEDB, pnr=None, fallback=None,
         if pid is None and sid in _fallback_indexes(fallback):
             fb = _fallback_indexes(fallback)[sid]
             pid = int(fb.get("pid") or fb.get("data_pid") or 0) or None
-        if pid is None or pid in seen:
+        if pid is None:
             continue
-        seen.add(pid)
+        outer_key = (sid, namespace, tsid, onid, pid)
+        if outer_key in seen:
+            continue
+        seen.add(outer_key)
         parsed = {"sid": sid, "tsid": tsid, "onid": onid,
                   "namespace": namespace}
         feeds.append(_make_feed(None, parsed, pid, name, cw_by_sid, fallback))
@@ -614,10 +630,13 @@ def finalize(feeds_ok, conf=config.ASTRA_CONF, port=config.ASTRA_PORT,
     unique = []
     seen = set()
     for feed in feeds_ok or []:
-        pid = getattr(feed, "pid", None)
-        if pid in seen:
+        try:
+            key = astra_mod.feed_route_path(feed)
+        except Exception:
+            key = getattr(feed, "pid", None)
+        if key in seen:
             continue
-        seen.add(pid)
+        seen.add(key)
         unique.append(feed)
     feeds_ok = unique
     if not feeds_ok:

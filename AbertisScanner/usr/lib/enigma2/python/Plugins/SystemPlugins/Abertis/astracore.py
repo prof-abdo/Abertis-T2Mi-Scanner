@@ -17,6 +17,14 @@ import time
 from . import config, manifest
 
 _CONF_SID_RE = re.compile(r"8001/1:0:1:([0-9A-Fa-f]+):")
+_PRESERVE_START_RE = re.compile(
+    r'^make_channel\(\{\s*name = "Abertis PID (\d+)[^"]*",'
+    r'|^f(\d+)(?:_[A-Za-z0-9]+)*_?plp\d+ = make_t2mi_decap\(\{\s*'
+    r'name = "[^"]+",\s*input = "http://localhost:8001/',
+    re.M)
+_ROUTE_NAME_RE = re.compile(r"/abertis/([A-Za-z0-9_]+)")
+_LEGACY_ROUTE_RE = re.compile(r"pid\d+(?:plp\d+)?")
+_LOCAL_FEED_RE = re.compile(r'http://localhost:8001/([^"#\s]+)')
 
 HEADER = """-- Abertis Scanner - private astra instance on port %d
 log.set({ stdout = false, debug = false, syslog = "astra-abertisscanner", })
@@ -24,9 +32,67 @@ log.set({ stdout = false, debug = false, syslog = "astra-abertisscanner", })
 """
 
 
+def _route_int(value):
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str) and value.strip():
+        try:
+            return int(value.strip(), 10)
+        except ValueError:
+            return None
+    return None
+
+
+def feed_route_token(feed):
+    """Stable token identifying the feed's transponder, or '' for tests."""
+    route_id = getattr(feed, "route_id", None)
+    if isinstance(route_id, str) and route_id.strip():
+        return route_id.strip()
+    tp = getattr(feed, "tp", None)
+    if tp is None:
+        return ""
+    orb = _route_int(getattr(tp, "orb", None))
+    freq = _route_int(getattr(tp, "freq_khz", None))
+    pol = getattr(tp, "pol", None)
+    if orb is None or freq is None or not isinstance(pol, str) or not pol.strip():
+        return ""
+    token = "t%d%s_%d_%s" % (
+        abs(orb), "w" if orb < 0 else "e", freq, pol.strip().upper())
+    is_id = _route_int(getattr(tp, "is_id", None))
+    if is_id is not None and is_id > 0:
+        token += "_i%d" % is_id
+    return token
+
+
+def feed_route_base(feed):
+    pid = _route_int(getattr(feed, "pid", None))
+    if pid is None:
+        pid = 0
+    token = feed_route_token(feed)
+    if token:
+        return "pid%d_%s" % (pid, token)
+    return "pid%d" % pid
+
+
+def feed_route_path(feed):
+    path = feed_route_base(feed)
+    if getattr(feed, "t2mi", False) is True:
+        plp = _route_int(getattr(feed, "plp", None))
+        path += "plp%d" % (0 if plp is None else plp)
+    return path
+
+
 def feed_blocks(feed, port=config.ASTRA_PORT, tool=config.ABERTIS_TOOL,
                 biss=None, source_url=None):
     blocks = []
+    pid = feed.pid
+    token = feed_route_token(feed)
+    route_base = feed_route_base(feed)
+    route_path = feed_route_path(feed)
+    pipe_name = ("Abertis PID %d" % pid if not token
+                 else "Abertis PID %d %s" % (pid, token))
     if not feed.t2mi:
         # Proven live chain (1.0.28): BISS-decrypt the streamserver
         # input first, then let the Abertis decapsulator extract the
@@ -42,7 +108,7 @@ def feed_blocks(feed, port=config.ASTRA_PORT, tool=config.ABERTIS_TOOL,
             source += "#biss=%s" % feed.key
         blocks.append(
             'make_channel({\n'
-            '  name = "Abertis PID %d",\n'
+            '  name = "%s",\n'
             '  input = {\n'
             '    "%s",\n'
             '  },\n'
@@ -51,11 +117,11 @@ def feed_blocks(feed, port=config.ASTRA_PORT, tool=config.ABERTIS_TOOL,
             '    command = "%s %d",\n'
             '  }},\n'
             '  output = {\n'
-            '    "http://0.0.0.0:%d/abertis/pid%d",\n'
+            '    "http://0.0.0.0:%d/abertis/%s",\n'
             '  },\n'
-            '})\n' % (feed.pid, source, tool, feed.pid, port, feed.pid))
+            '})\n' % (pipe_name, source, tool, pid, port, route_base))
     if feed.t2mi:
-        raw_output = "http://0.0.0.0:%d/abertis/pid%d" % (port, feed.pid)
+        raw_output = "http://0.0.0.0:%d/abertis/%s" % (port, route_base)
         t2mi_source = source_url or ("http://localhost:8001/%s" % feed.ref)
         if feed.key and (biss is None or biss):
             t2mi_source += "#biss=%s" % feed.key
@@ -72,7 +138,7 @@ def feed_blocks(feed, port=config.ASTRA_PORT, tool=config.ABERTIS_TOOL,
             # and recovers the inner TS that make_t2mi_decap then reads.
             blocks.append(
                 'make_channel({\n'
-                '  name = "Abertis PID %d",\n'
+                '  name = "%s",\n'
                 '  input = {\n'
                 '    "%s",\n'
                 '  },\n'
@@ -83,14 +149,21 @@ def feed_blocks(feed, port=config.ASTRA_PORT, tool=config.ABERTIS_TOOL,
                 '  output = {\n'
                 '    "%s",\n'
                 '  },\n'
-                '})\n' % (feed.pid, t2mi_source, tool, feed.pid, raw_output))
+                '})\n' % (pipe_name, t2mi_source, tool, pid, raw_output))
         plp = feed.plp if feed.plp is not None else 0
         pnr = feed.pnr if feed.pnr is not None else 0
         tpid = feed.t2mi_pid if feed.t2mi_pid is not None else 4096
-        var = "f%dplp%d" % (feed.pid, plp)
+        if token:
+            var = "f%d_%s_plp%d" % (pid, token, plp)
+            chan_name = "%d_%s_plp%d" % (pid, token, plp)
+            decap_name = "Abertis PID %d T2-MI %s" % (pid, token)
+        else:
+            var = "f%dplp%d" % (pid, plp)
+            chan_name = "%dplp%d" % (pid, plp)
+            decap_name = "Abertis PID %d T2-MI" % pid
         blocks.append(
             '%s = make_t2mi_decap({\n'
-            '  name = "Abertis PID %d T2-MI",\n'
+            '  name = "%s",\n'
             '  input = "%s",\n'
             '  plp = %d,\n'
             '  pnr = %d,\n'
@@ -98,11 +171,11 @@ def feed_blocks(feed, port=config.ASTRA_PORT, tool=config.ABERTIS_TOOL,
             '})\n'
             '\n'
             'make_channel({\n'
-            '  name = "%dplp%d",\n'
+            '  name = "%s",\n'
             '  input = { "t2mi://%s" },\n'
-            '  output = { "http://0.0.0.0:%d/abertis/pid%dplp%d" },\n'
-            '})\n' % (var, feed.pid, raw_output, plp, pnr, tpid,
-                      feed.pid, plp, var, port, feed.pid, plp))
+            '  output = { "http://0.0.0.0:%d/abertis/%s" },\n'
+            '})\n' % (var, decap_name, raw_output, plp, pnr, tpid,
+                      chan_name, var, port, route_path))
     return "\n".join(blocks)
 
 
@@ -156,19 +229,33 @@ def write_conf(path, feeds, port=config.ASTRA_PORT, manifest_path=None,
     except FileNotFoundError:
         previous = ""
     if previous.startswith(HEADER % port):
-        seen = {feed.pid for feed in feeds}
+        new_routes = set(_ROUTE_NAME_RE.findall(text))
+        new_keys = set()
+        for feed in feeds:
+            try:
+                new_keys.add((str(feed.ref), int(feed.pid)))
+            except Exception:
+                pass
         # Direct PLPs start with a decap reading Enigma2 on 8001. Nested
         # PLPs read the private relay and belong to the preceding channel.
-        starts = list(re.finditer(
-            r'^make_channel\(\{\s*name = "Abertis PID (\d+)",'
-            r'|^f(\d+)plp\d+ = make_t2mi_decap\(\{\s*name = "[^"]+",'
-            r'\s*input = "http://localhost:8001/', previous, re.M))
+        starts = list(_PRESERVE_START_RE.finditer(previous))
         for index, match in enumerate(starts):
-            pid = int(match[1] or match[2])
-            if pid not in seen:
-                end = starts[index + 1].start() if index + 1 < len(starts) else len(previous)
-                text += "\n" + previous[match.start():end].rstrip() + "\n"
-                seen.add(pid)
+            old_pid = int(match.group(1) or match.group(2))
+            end = starts[index + 1].start() if index + 1 < len(starts) else len(previous)
+            block = previous[match.start():end]
+            old_routes = set(_ROUTE_NAME_RE.findall(block))
+            if old_routes & new_routes:
+                continue
+            # Upgrade from PID-only routes: replace the legacy block for the
+            # same feed (matching outer ref + PID) but keep a legacy block
+            # belonging to another transponder that shared the PID.
+            legacy_routes = bool(old_routes) and all(
+                _LEGACY_ROUTE_RE.fullmatch(route) for route in old_routes)
+            if legacy_routes:
+                refs = set(_LOCAL_FEED_RE.findall(block))
+                if any((ref, old_pid) in new_keys for ref in refs):
+                    continue
+            text += "\n" + block.rstrip() + "\n"
     write_conf_text(path, text, manifest_path)
 
 

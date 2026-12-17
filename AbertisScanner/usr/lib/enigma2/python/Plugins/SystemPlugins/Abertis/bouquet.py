@@ -4,7 +4,7 @@
 import os
 import re
 
-from . import config, manifest
+from . import astracore, config, manifest
 
 
 # DVB service_type values (ETSI EN 300 468, table 89).  Only 0x0C..0x10
@@ -177,9 +177,8 @@ def encode_url(url):
 
 def service_ref(service, feed, port=config.ASTRA_PORT):
     kind = 2 if service.service_type == 2 else 1
-    url = "http://127.0.0.1:%d/abertis/pid%d" % (port, feed.pid)
-    if getattr(feed, "t2mi", False):
-        url += "plp%d" % (feed.plp if feed.plp is not None else 0)
+    url = "http://127.0.0.1:%d/abertis/%s" % (
+        port, astracore.feed_route_path(feed))
     return "1:0:%d:%X:%X:%X:0:0:0:0:%s:%s" % (
         kind, service.sid, service.tsid, service.onid,
         encode_url(url), _service_name(service, feed))
@@ -207,19 +206,46 @@ def _identity_of_ref(ref):
 
 
 def retained_entries(entries, scanned, conf):
-    """Only carry forward untouched routes served by the playback config."""
+    """Only carry forward untouched routes served by the playback config.
+
+    scanned accepts unique route paths (e.g. "/abertis/pid4096_t...plp0")
+    and legacy integer PIDs for old callers/bouquets.
+    """
     try:
         with open(conf, encoding="utf-8") as f:
-            routes = set(re.findall(r'/abertis/pid\d+(?:plp\d+)?(?=")', f.read()))
+            routes = set(re.findall(r'/abertis/[A-Za-z0-9_]+(?=")', f.read()))
     except FileNotFoundError:
         routes = set()
+    scanned_pids = set()
+    scanned_routes = set()
+    for item in scanned or ():
+        if isinstance(item, bool):
+            continue
+        if isinstance(item, int):
+            scanned_pids.add(item)
+        elif isinstance(item, str):
+            value = item.strip()
+            if not value:
+                continue
+            if value.startswith("/abertis/"):
+                scanned_routes.add(value)
+            elif value.isdigit():
+                scanned_pids.add(int(value))
+            elif value.startswith("pid"):
+                scanned_routes.add("/abertis/" + value)
     kept = []
     for name, ref in entries:
         if is_marker(ref):
             continue
-        match = re.search(r"/abertis/pid(\d+)(?:plp\d+)?(?=:|$)", ref)
-        if match and (int(match[1]) in scanned or match[0] not in routes):
-            continue
+        match = re.search(r"/abertis/([A-Za-z0-9_]+)", ref)
+        if match:
+            route = "/abertis/" + match.group(1)
+            pid_match = re.match(r"pid(\d+)", match.group(1))
+            pid = int(pid_match.group(1)) if pid_match else None
+            if (pid is not None and pid in scanned_pids) or route in scanned_routes:
+                continue
+            if route not in routes:
+                continue
         kept.append((name, ref))
     return kept
 
