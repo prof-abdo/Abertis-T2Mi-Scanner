@@ -1213,6 +1213,79 @@ class TestScreens(unittest.TestCase):
             self.assertNotIn(target[2],
                              [r[2] for r in reopened.rows if r[1] == "sat"])
 
+    def test_hide_mode_uses_index_and_unhides_30w_on_ok(self):
+        from unittest.mock import patch
+        m = self.screen_mod
+        with tempfile.TemporaryDirectory() as folder, patch.multiple(
+                m.config, STATE_FILE=folder + "/state.json"):
+            screen = m.AbertisSatSelectScreen(FakeSession())
+            visibility_index = next(
+                i for i, r in enumerate(screen.rows) if r[1] == "visibility")
+            screen["sat_list"].setCurrentIndex(visibility_index)
+            # Real receivers return multi-content payloads from getCurrent();
+            # row lookup must use the list index instead of that payload.
+            screen["sat_list"].getCurrent = lambda: [object()]
+            screen._on_ok()
+            self.assertTrue(screen.hide_mode)
+            self.assertEqual(screen["sat_list"].getCurrentIndex(), 0)
+            self.assertEqual(screen.rows[0][2], -300)
+            screen._on_ok()
+            self.assertIn(-300, screen.selection.hidden)
+            done_index = next(
+                i for i, r in enumerate(screen.rows)
+                if r[1] == "visibility_done")
+            screen["sat_list"].setCurrentIndex(done_index)
+            screen._on_ok()
+            self.assertFalse(screen.hide_mode)
+            self.assertNotIn(-300,
+                             [r[2] for r in screen.rows if r[1] == "sat"])
+            reopened = m.AbertisSatSelectScreen(FakeSession())
+            visibility_index = next(
+                i for i, r in enumerate(reopened.rows) if r[1] == "visibility")
+            reopened["sat_list"].setCurrentIndex(visibility_index)
+            reopened["sat_list"].getCurrent = lambda: [object()]
+            reopened._on_ok()
+            self.assertTrue(reopened.hide_mode)
+            self.assertEqual(reopened["sat_list"].getCurrentIndex(), 0)
+            self.assertEqual(reopened.rows[0][2], -300)
+            reopened._on_ok()
+            self.assertNotIn(-300, reopened.selection.hidden)
+            done_index = next(
+                i for i, r in enumerate(reopened.rows)
+                if r[1] == "visibility_done")
+            reopened["sat_list"].setCurrentIndex(done_index)
+            reopened._on_ok()
+            self.assertIn(-300,
+                          [r[2] for r in reopened.rows if r[1] == "sat"])
+
+    def test_hide_mode_renders_marker_and_show_all(self):
+        from unittest.mock import patch
+        m = self.screen_mod
+        captured = []
+        with tempfile.TemporaryDirectory() as folder, patch.multiple(
+                m.config, STATE_FILE=folder + "/state.json"), \
+                patch.object(m.ui, "row",
+                             side_effect=lambda lst, text, cells:
+                             captured.append((text, cells)) or text):
+            screen = m.AbertisSatSelectScreen(FakeSession())
+            normal_cells = next(cells for text, cells in captured
+                                if len(cells) > 1 and cells[1] == "30.0W")
+            self.assertEqual(normal_cells[0], "")
+            screen.selection.hidden.add(-300)
+            screen.hide_mode = True
+            screen._refresh()
+            hidden_cells = [cells for text, cells in captured
+                            if len(cells) > 1 and cells[1] == "30.0W"][-1]
+            self.assertEqual(hidden_cells[0], "[ ]")
+            screen.selection.hidden.add(260)
+            screen._refresh()
+            all_index = next(
+                i for i, r in enumerate(screen.rows)
+                if r[1] == "visibility_all")
+            screen["sat_list"].setCurrentIndex(all_index)
+            screen._on_ok()
+            self.assertEqual(screen.selection.hidden, set())
+
     def test_old_state_ignores_checked_and_keeps_hidden_satellites(self):
         from unittest.mock import patch
         m = self.screen_mod

@@ -171,6 +171,8 @@ STRINGS = {
     "OK   Hide / show satellite": ("OK   Afficher / masquer", "OK   إخفاء / إظهار القمر", "OK   Ein-/Ausblenden"),
     "Show / hide satellites": ("Afficher / masquer les satellites", "إظهار / إخفاء الأقمار", "Satelliten anzeigen / ausblenden"),
     "Choose which satellites appear in the list": ("Choisissez les satellites affichés dans la liste", "اختر الأقمار التي تظهر في اللائحة", "Wählen Sie die Satelliten für die Liste"),
+    "Show all satellites": ("Afficher tous les satellites", "إظهار كل الأقمار", "Alle Satelliten anzeigen"),
+    "Make every satellite visible again": ("Rendre tous les satellites visibles", "إعادة إظهار جميع الأقمار", "Alle Satelliten wieder sichtbar machen"),
     "Visible": ("Visible", "ظاهر", "Sichtbar"),
     "Hidden": ("Masqué", "مخفي", "Ausgeblendet"),
     "Done": ("Terminé", "تم", "Fertig"),

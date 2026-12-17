@@ -1,6 +1,15 @@
 [CENTER][SIZE=6][B]Abertis / T2Mi Scanner[/B][/SIZE]
 [SIZE=5]Scan Abertis, T2-MI & Multistream channels on OpenATV — Arabic, French, English and German UI[/SIZE]
-[SIZE=4]Version 1.6.7 — no OSCam, no ready-made channel lists[/SIZE][/CENTER]
+[SIZE=4]Version 1.6.8 — no OSCam, no ready-made channel lists[/SIZE][/CENTER]
+
+[B]New in 1.6.8 | Fix Show / hide and restore 30W[/B]
+[LIST]
+[*]Fixed OK handling on the satellite screen: the current row is now read by list index instead of the multi-content payload string, so OK works on 30W and every satellite (direct scan and visibility toggle).
+[*]In "Show / hide satellites" mode the first column now renders [x] for visible and [ ] for hidden satellites, and the cursor starts at the first satellite (30W) when entering or leaving the mode.
+[*]Added "Show all satellites" inside visibility mode to restore every hidden satellite with one OK press.
+[*]If 30W was hidden by the previous release: open "Show / hide satellites", press OK on 30W or choose "Show all satellites", then Done.
+[*]Everything else stays: no ON/OFF in the normal list, OK on a satellite scans directly and OK on a transponder in TP Manager scans directly. Catalog v14, no OSCam.
+[/LIST]
 
 [B]New in 1.6.7 | Remove ON/OFF and scan directly with OK[/B]
 [LIST]
@@ -167,11 +176,11 @@ https://github.com/prof-abdo/Abertis-T2Mi-Scanner/releases/latest
 [*]Install it as root, replacing the filename with your version:
 [/LIST]
 
-[CODE]opkg install /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.7_all.ipk[/CODE]
+[CODE]opkg install /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.8_all.ipk[/CODE]
 
 From a USB stick:
 
-[CODE]opkg install /media/usb/enigma2-plugin-systemplugins-abertisscanner_1.6.7_all.ipk[/CODE]
+[CODE]opkg install /media/usb/enigma2-plugin-systemplugins-abertisscanner_1.6.8_all.ipk[/CODE]
 
 [B]Method 3 — Image local installer (image dependent):[/B]
 
@@ -191,7 +200,7 @@ From a USB stick:
 
 [B]Optional checksum check:[/B]
 
-[CODE]sha256sum /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.7_all.ipk[/CODE]
+[CODE]sha256sum /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.8_all.ipk[/CODE]
 
 Compare the result with the digest published on the release page.
 
@@ -227,7 +236,7 @@ Compare the result with the digest published on the release page.
 [LIST=1]
 [*]Open the plugin from the Extensions menu.
 [*]Choose a satellite with the arrows and press OK to scan all its transponders directly (Green also scans the highlighted satellite).
-[*]To hide/show satellites, choose "Show / hide satellites", toggle with OK, then press OK on "Done" or Back.
+[*]To hide/show satellites, choose "Show / hide satellites", toggle with OK, then press OK on "Done" or Back; "Show all satellites" restores every hidden satellite at once.
 [*]Optionally test the signal with the Yellow button.
 [*]Press Green to scan.
 [*]Review the report: Save, Retry failed PIDs or Discard.
@@ -336,6 +345,7 @@ Check the internet connection and confirm that Auto updates is ON under MENU →
 [LIST]
 [*][B]1.6.5:[/B] Unique per-transponder routes for feeds sharing an outer PID (e.g. 39°E and 4.8°E), with partial-scan retention and legacy config upgrade.
 [*][B]1.6.7:[/B] Remove ON/OFF from the satellite screen and scan directly with OK, hide/show satellites, and direct transponder scan in TP Manager (Edit on Blue).
+[*][B]1.6.8:[/B] Fix OK in the satellite screen, show/hide markers and 30W recovery, with a "Show all satellites" action.
 [*][B]1.6.4:[/B] Restore the Abertis pipe for the 12583 V UHD T2-MI feed while keeping standard T2-MI direct.
 [*][B]1.6.3:[/B] Select the DVB-S tuner configured for the target satellite on multi-tuner receivers.
 [*][B]1.6.2:[/B] Direct T2-MI extraction on 16°E and 39°E, updated carrier parameters and catalog v14.

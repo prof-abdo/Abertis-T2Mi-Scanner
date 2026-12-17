@@ -145,6 +145,7 @@ def build_sat_rows(groups, selection, signal_summary=None, hide_mode=False):
             _("%d TPs / %d PIDs") % (len(tps), pid_count), kinds),
             "sat", orb))
     if hide_mode:
+        rows.append((_("Show all satellites"), "visibility_all", None))
         rows.append((_("Done"), "visibility_done", None))
         return rows
     mark = "[x]" if selection.auto else "[ ]"
@@ -601,7 +602,12 @@ class AbertisSatSelectScreen(Screen):
         for text, kind, orb in self.rows:
             if kind == "sat":
                 tps = self._by_orbit[orb]
-                cells = ("",
+                if self.hide_mode:
+                    marker = ("[x]" if orb not in self.selection.hidden
+                              else "[ ]")
+                else:
+                    marker = ""
+                cells = (marker,
                          config.orbital_str(orb), tpdata.sat_name(orb), len(tps),
                          sum(len(tp.pids) for tp in tps),
                          "/".join(sorted({tp.title_kind for tp in tps})))
@@ -643,6 +649,8 @@ class AbertisSatSelectScreen(Screen):
                 "sync": (_("Enosat"), _("Update transponders online")),
                 "visibility": (_("Show / hide satellites"),
                                _("Choose which satellites appear in the list")),
+                "visibility_all": (_("Show all satellites"),
+                                   _("Make every satellite visible again")),
                 "visibility_done": (_("Done"),
                                     _("Choose which satellites appear in the list")),
             }[kind]
@@ -652,6 +660,12 @@ class AbertisSatSelectScreen(Screen):
             self[key].setText(value)
 
     def _current_row(self):
+        try:
+            index = int(self["sat_list"].getCurrentIndex())
+        except Exception:
+            index = -1
+        if 0 <= index < len(self.rows):
+            return self.rows[index]
         try:
             current = self["sat_list"].getCurrent()
         except Exception:
@@ -692,6 +706,10 @@ class AbertisSatSelectScreen(Screen):
                 self.selection.toggle_hidden(orb)
                 _save_state(self.selection)
                 self._refresh()
+            elif kind == "visibility_all":
+                self.selection.show_all()
+                _save_state(self.selection)
+                self._refresh()
             elif kind == "visibility_done":
                 self._finish_hide_mode()
             return
@@ -707,14 +725,24 @@ class AbertisSatSelectScreen(Screen):
         elif kind == "visibility":
             self.hide_mode = True
             self._refresh()
+            self._focus_top_row()
             return
         _save_state(self.selection)
         self._refresh()
+
+    def _focus_top_row(self):
+        try:
+            self["sat_list"].setCurrentIndex(0)
+        except Exception:
+            pass
+        self._nav_index = {"sat_list": 0}
+        self._preview()
 
     def _finish_hide_mode(self):
         self.hide_mode = False
         _save_state(self.selection)
         self._refresh()
+        self._focus_top_row()
 
     def _on_cancel(self):
         if self.hide_mode:
