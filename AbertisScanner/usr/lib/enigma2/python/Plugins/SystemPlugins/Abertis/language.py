@@ -139,9 +139,9 @@ STRINGS = {
     "No transponders with signal left. Run the signal test again or check the dish position.": (
         "Aucun signal. Relancez le test ou vérifiez l’antenne.", "لا توجد إشارة. أعد الاختبار أو تحقق من اتجاه الطبق.",
         "Kein Signal. Test wiederholen oder Antenne prüfen."),
-    "Select at least one satellite (OK toggles it), then press GREEN to scan.": (
-        "Sélectionnez un satellite avec OK, puis appuyez sur VERT.", "اختر قمرا على الأقل بزر OK ثم اضغط الزر الأخضر.",
-        "Mit OK mindestens einen Satelliten wählen, dann GRÜN drücken."),
+    "Select a satellite (OK), then press GREEN to scan.": (
+        "Sélectionnez un satellite avec OK, puis appuyez sur VERT.", "اختر قمراً بزر OK ثم اضغط الزر الأخضر للبحث.",
+        "Mit OK einen Satelliten wählen, dann GRÜN drücken."),
     "No Abertis data services found in lamedb.\nRun a normal transponder scan first.": (
         "Aucune donnée Abertis dans lamedb.\nLancez d’abord une recherche normale.",
         "لم يتم العثور على بيانات Abertis في lamedb.\nقم ببحث عادي أولا.",
@@ -163,6 +163,14 @@ STRINGS = {
     "%d transponders   /   %d PIDs": ("%d transpondeurs   /   %d PID", "%d ترددات   /   %d PID", "%d Transponder   /   %d PIDs"),
     "OK   Select satellite": ("OK   Sélectionner", "OK   اختيار القمر", "OK   Auswählen"),
     "OK   Deselect satellite": ("OK   Désélectionner", "OK   إلغاء اختيار القمر", "OK   Abwählen"),
+    "OK   Show full list": ("OK   Afficher toute la liste", "OK   عرض كل اللائحة", "OK   Ganze Liste anzeigen"),
+    "OK   Hide / show satellite": ("OK   Afficher / masquer", "OK   إخفاء / إظهار القمر", "OK   Ein-/Ausblenden"),
+    "Show / hide satellites": ("Afficher / masquer les satellites", "إظهار / إخفاء الأقمار", "Satelliten anzeigen / ausblenden"),
+    "Choose which satellites appear in the list": ("Choisissez les satellites affichés dans la liste", "اختر الأقمار التي تظهر في اللائحة", "Wählen Sie die Satelliten für die Liste"),
+    "Visible": ("Visible", "ظاهر", "Sichtbar"),
+    "Hidden": ("Masqué", "مخفي", "Ausgeblendet"),
+    "Done": ("Terminé", "تم", "Fertig"),
+    "Edit": ("Modifier", "تعديل", "Bearbeiten"),
     "Tools": ("Outils", "أدوات", "Werkzeuge"),
     "Auto-detect": ("Détection auto", "كشف تلقائي", "Autom. Suche"),
     "Find data PIDs in lamedb": ("Détecter les PID dans lamedb", "كشف معرفات البيانات في lamedb", "Daten-PIDs in lamedb suchen"),
@@ -195,6 +203,7 @@ STRINGS = {
     "Transponder": ("Transpondeur", "الترانسبوندر", "Transponder"),
     "%d transponders": ("%d transpondeurs", "%d ترددات", "%d Transponder"),
     "OK  Edit transponder     /     MENU  Restore defaults": ("OK  Modifier   /   MENU  Réinitialiser", "OK  تعديل   /   MENU  استعادة الإعدادات", "OK  Bearbeiten   /   MENU  Zurücksetzen"),
+    "OK  Scan transponder     /     BLUE  Edit     /     MENU  Restore defaults": ("OK  Rechercher   /   BLEU  Modifier   /   MENU  Réinitialiser", "OK  بحث عن التردد   /   أزرق  تعديل   /   MENU  استعادة الإعدادات", "OK  Transponder suchen   /   BLAU  Bearbeiten   /   MENU  Zurücksetzen"),
     "Delete": ("Supprimer", "حذف", "Löschen"), "Add": ("Ajouter", "إضافة", "Hinzufügen"),
     "Sync Enosat": ("Synchro Enosat", "مزامنة Enosat", "Enosat-Sync"),
     "Transponder settings": ("Réglages du transpondeur", "إعدادات التردد", "Transpondereinstellungen"),
