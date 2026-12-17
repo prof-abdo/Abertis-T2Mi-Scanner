@@ -1,13 +1,14 @@
 [CENTER][SIZE=6][B]Abertis / T2Mi Scanner[/B][/SIZE]
 [SIZE=5]Scan Abertis, T2-MI & Multistream channels on OpenATV — Arabic, French, English and German UI[/SIZE]
-[SIZE=4]Version 1.6.6 — no OSCam, no ready-made channel lists[/SIZE][/CENTER]
+[SIZE=4]Version 1.6.7 — no OSCam, no ready-made channel lists[/SIZE][/CENTER]
 
-[B]New in 1.6.6 | Single-satellite selection, hide/show satellites and direct scan[/B]
+[B]New in 1.6.7 | Remove ON/OFF and scan directly with OK[/B]
 [LIST]
-[*]The satellite screen now selects one satellite only (no multi-select): pressing OK on a satellite chooses it and shows only that satellite; reopening the plugin returns directly to the saved satellite. Pressing OK again on the chosen row shows the full visible satellite list.
-[*]Added "Show / hide satellites" in the tools list: press OK on a satellite to hide or unhide it, then OK on "Done" or Back to save. Hidden satellites stay out of the normal list.
-[*]In TP Manager, pressing OK on a transponder starts scanning it directly; editing moved to the Blue button (Edit). Yellow still syncs Enosat and MENU restores defaults.
-[*]Old saved multi-satellite selection state is migrated automatically to the first saved satellite. Catalog remains v14 and there is no OSCam dependency.
+[*]Removed the ON/OFF toggles and multi-select from the satellite screen: the list just shows satellites, and pressing OK on the highlighted satellite enters scanning all its transponders directly (Green does the same for the highlighted satellite).
+[*]No chosen-satellite state is saved and the list is never collapsed to one satellite; reopening the plugin shows all visible satellites, and old checked/selected state is ignored automatically.
+[*]Show / hide satellites: choose it in the tools list, press OK on a satellite to toggle visibility, then OK on "Done" or Back to save. Hidden satellites stay out of the normal list.
+[*]In TP Manager: OK on a transponder starts scanning directly, Blue edits it (Edit), Yellow syncs Enosat and MENU restores defaults.
+[*]No catalog changes (remains v14) and no OSCam dependency. This release corrects the 1.6.6 satellite-screen behaviour.
 [/LIST]
 
 [B]New in 1.6.5 | Fix same-PID transponders overwriting each other[/B]
@@ -166,11 +167,11 @@ https://github.com/prof-abdo/Abertis-T2Mi-Scanner/releases/latest
 [*]Install it as root, replacing the filename with your version:
 [/LIST]
 
-[CODE]opkg install /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.6_all.ipk[/CODE]
+[CODE]opkg install /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.7_all.ipk[/CODE]
 
 From a USB stick:
 
-[CODE]opkg install /media/usb/enigma2-plugin-systemplugins-abertisscanner_1.6.6_all.ipk[/CODE]
+[CODE]opkg install /media/usb/enigma2-plugin-systemplugins-abertisscanner_1.6.7_all.ipk[/CODE]
 
 [B]Method 3 — Image local installer (image dependent):[/B]
 
@@ -190,7 +191,7 @@ From a USB stick:
 
 [B]Optional checksum check:[/B]
 
-[CODE]sha256sum /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.6_all.ipk[/CODE]
+[CODE]sha256sum /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.7_all.ipk[/CODE]
 
 Compare the result with the digest published on the release page.
 
@@ -225,7 +226,7 @@ Compare the result with the digest published on the release page.
 
 [LIST=1]
 [*]Open the plugin from the Extensions menu.
-[*]Select one satellite with OK (only the chosen satellite is shown; press OK again on it to show the full visible list).
+[*]Choose a satellite with the arrows and press OK to scan all its transponders directly (Green also scans the highlighted satellite).
 [*]To hide/show satellites, choose "Show / hide satellites", toggle with OK, then press OK on "Done" or Back.
 [*]Optionally test the signal with the Yellow button.
 [*]Press Green to scan.
@@ -334,7 +335,7 @@ Check the internet connection and confirm that Auto updates is ON under MENU →
 
 [LIST]
 [*][B]1.6.5:[/B] Unique per-transponder routes for feeds sharing an outer PID (e.g. 39°E and 4.8°E), with partial-scan retention and legacy config upgrade.
-[*][B]1.6.6:[/B] Single-satellite selection showing only the chosen satellite, hide/show satellites, and direct scan on OK in TP Manager (Edit moved to Blue).
+[*][B]1.6.7:[/B] Remove ON/OFF from the satellite screen and scan directly with OK, hide/show satellites, and direct transponder scan in TP Manager (Edit on Blue).
 [*][B]1.6.4:[/B] Restore the Abertis pipe for the 12583 V UHD T2-MI feed while keeping standard T2-MI direct.
 [*][B]1.6.3:[/B] Select the DVB-S tuner configured for the target satellite on multi-tuner receivers.
 [*][B]1.6.2:[/B] Direct T2-MI extraction on 16°E and 39°E, updated carrier parameters and catalog v14.

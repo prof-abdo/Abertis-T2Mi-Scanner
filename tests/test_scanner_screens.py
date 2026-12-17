@@ -373,7 +373,7 @@ class TestScreens(unittest.TestCase):
 
     def test_satellite_preview_follows_focus_without_toggling(self):
         screen = self.screen_mod.AbertisSatSelectScreen(FakeSession())
-        selection = screen.selection.selected
+        hidden = set(screen.selection.hidden)
         screen["sat_list"].setCurrentIndex(0)
         screen._preview()
         self.assertEqual(screen["orbit_name"].text, "Hispasat")
@@ -381,7 +381,7 @@ class TestScreens(unittest.TestCase):
         screen["sat_list"].setCurrentIndex(1)
         screen._preview()
         self.assertNotEqual(screen["orbit_name"].text, "Hispasat")
-        self.assertEqual(screen.selection.selected, selection)
+        self.assertEqual(screen.selection.hidden, hidden)
 
     def test_open_scanner_opens_select_screen(self):
         # Regression: open_scanner must use the relative import and must
@@ -1107,64 +1107,61 @@ class TestScreens(unittest.TestCase):
             str(SHARE / "abertis_transponders.json"))
         groups = tpdata.group_by_orb(tps)
         selection = self.screen_mod.SatSelection(groups)
-        self.assertIsNone(selection.selected)
-        self.assertEqual(selection.selected_transponders(), [])
-        self.assertEqual(selection.selected_orbs(), [])
-        self.assertTrue(selection.select_orb(-300))
-        self.assertEqual(selection.selected, -300)
-        self.assertEqual(selection.selected_orbs(), [-300])
-        self.assertEqual(selection.selected_transponders(),
-                         [tp for tp in tps if tp.orb == -300])
-        other = next(o for o in selection.visible_orbs() if o != -300)
-        selection.select_orb(other)
-        self.assertEqual(selection.selected, other)
-        self.assertEqual(selection.selected_orbs(), [other])
-        self.assertFalse(selection.select_orb(9999))
-        selection.toggle_hidden(other)
-        self.assertIn(other, selection.hidden)
-        self.assertIsNone(selection.selected)
-        self.assertFalse(selection.select_orb(other))
-        self.assertNotIn(other, selection.visible_orbs())
-        selection.toggle_hidden(other)
-        self.assertNotIn(other, selection.hidden)
-        self.assertTrue(selection.select_orb(other))
+        self.assertFalse(hasattr(selection, "checked"))
+        self.assertFalse(hasattr(selection, "selected"))
+        self.assertEqual(selection.visible_orbs(),
+                         [orb for orb, _tps in groups])
+        self.assertEqual(selection.visible_groups(), groups)
+        self.assertFalse(selection.toggle_hidden(-300))
+        self.assertIn(-300, selection.hidden)
+        self.assertNotIn(-300, selection.visible_orbs())
+        self.assertNotIn(-300,
+                         [orb for orb, _tps in selection.visible_groups()])
+        self.assertTrue(selection.toggle_hidden(-300))
+        self.assertNotIn(-300, selection.hidden)
+        self.assertFalse(selection.toggle_hidden(9999))
+        self.assertNotIn(9999, selection.hidden)
+        selection.toggle_hidden(390)
+        selection.show_all()
+        self.assertEqual(selection.hidden, set())
 
     def test_sat_rows(self):
         from Abertis import tpdata
         _version, tps = tpdata.load_transponders(
             str(SHARE / "abertis_transponders.json"))
         groups = tpdata.group_by_orb(tps)
-        selection = self.screen_mod.SatSelection(groups, selected=-300)
+        selection = self.screen_mod.SatSelection(groups)
         rows = self.screen_mod.build_sat_rows(groups, selection)
         self.assertEqual(rows[0][1], "sat")
         self.assertEqual(rows[0][2], -300)
-        self.assertTrue(rows[0][0].startswith("[x]"))
-        self.assertTrue(rows[1][0].startswith("[ ]"))
+        self.assertFalse(rows[0][0].startswith("["))
         self.assertIn("30.0W", rows[0][0])
         self.assertIn("Hispasat", rows[0][0])
         self.assertIn("12 TPs", rows[0][0])
         self.assertEqual([r[1] for r in rows[len(groups):]],
                          ["auto", "sync", "visibility"])
-        only = self.screen_mod.build_sat_rows(
-            groups, selection, only_selected=True)
-        self.assertEqual([r[2] for r in only if r[1] == "sat"], [-300])
-        self.assertEqual([r[1] for r in only[1:]], ["auto", "sync", "visibility"])
         selection.toggle_hidden(390)
+        rows = self.screen_mod.build_sat_rows(groups, selection)
+        self.assertNotIn(390, [r[2] for r in rows if r[1] == "sat"])
         hide_rows = self.screen_mod.build_sat_rows(
             groups, selection, hide_mode=True)
         self.assertEqual(len([r for r in hide_rows if r[1] == "sat"]), len(groups))
         hidden_row = next(r for r in hide_rows if r[1] == "sat" and r[2] == 390)
+        visible_row = next(r for r in hide_rows if r[1] == "sat" and r[2] == -300)
         self.assertTrue(hidden_row[0].startswith("[ ]"))
+        self.assertTrue(visible_row[0].startswith("[x]"))
         self.assertEqual(hide_rows[-1][1], "visibility_done")
 
     def test_sat_select_screen_instantiates(self):
         screen = self.screen_mod.AbertisSatSelectScreen(FakeSession())
         self.assertEqual([r[1] for r in screen.rows[len(screen.groups):]],
                          ["auto", "sync", "visibility"])
-        self.assertTrue(screen.rows[0][0].startswith("[ ]") or
-                        screen.rows[0][0].startswith("[x]"))
+        self.assertFalse(screen.rows[0][0].startswith("["))
+        item = screen["sat_list"]._list[0]
+        self.assertNotIn(" ON ", item)
+        self.assertNotIn(" OFF ", item)
 
-    def test_sat_screen_single_select_collapses_and_persists(self):
+    def test_sat_screen_ok_on_satellite_scans_it_directly(self):
         from unittest.mock import patch
         m = self.screen_mod
         with tempfile.TemporaryDirectory() as folder, patch.multiple(
@@ -1176,26 +1173,18 @@ class TestScreens(unittest.TestCase):
             target = sat_rows[1]
             screen["sat_list"].setCurrentIndex(screen.rows.index(target))
             screen._on_ok()
-            self.assertEqual(screen.selection.selected, target[2])
-            self.assertTrue(screen.only_selected)
-            self.assertEqual([r[2] for r in screen.rows if r[1] == "sat"],
-                             [target[2]])
-            # Reopening shows only the persisted chosen satellite.
-            reopened = m.AbertisSatSelectScreen(FakeSession())
-            self.assertEqual(reopened.selection.selected, target[2])
-            self.assertTrue(reopened.only_selected)
-            self.assertEqual([r[2] for r in reopened.rows if r[1] == "sat"],
-                             [target[2]])
-            reopened._on_scan()
-            _cls, args, _kwargs = reopened.session.opened[-1]
-            self.assertTrue(args[0])
+            self.assertEqual(len(session.opened), 1)
+            cls, args, _kwargs = session.opened[-1]
+            self.assertIs(cls, m.AbertisScannerScreen)
             self.assertEqual({tp.orb for tp in args[0]}, {target[2]})
-            # OK on the chosen row shows the full visible list again.
-            reopened["sat_list"].setCurrentIndex(0)
-            reopened._on_ok()
-            self.assertFalse(reopened.only_selected)
-            self.assertEqual(reopened.selection.selected, target[2])
-            self.assertGreater(len([r for r in reopened.rows if r[1] == "sat"]), 1)
+            self.assertEqual(len(args[0]), len(dict(screen.groups)[target[2]]))
+            # No ON/OFF or selected-satellite state is persisted.
+            saved = Path(m.config.STATE_FILE).read_text(encoding="utf-8")
+            self.assertNotIn("selected", saved)
+            self.assertNotIn("checked", saved)
+            reopened = m.AbertisSatSelectScreen(FakeSession())
+            self.assertEqual(len([r for r in reopened.rows if r[1] == "sat"]),
+                             len(screen.groups))
 
     def test_hide_show_satellites_filters_list_and_persists(self):
         from unittest.mock import patch
@@ -1224,17 +1213,21 @@ class TestScreens(unittest.TestCase):
             self.assertNotIn(target[2],
                              [r[2] for r in reopened.rows if r[1] == "sat"])
 
-    def test_old_multi_select_state_migrates_to_single_selection(self):
+    def test_old_state_ignores_checked_and_keeps_hidden_satellites(self):
         from unittest.mock import patch
         m = self.screen_mod
         with tempfile.TemporaryDirectory() as folder, patch.multiple(
                 m.config, STATE_FILE=folder + "/state.json"):
             Path(m.config.STATE_FILE).write_text(
-                '{"checked": [48, 390], "auto": false}', encoding="utf-8")
+                '{"checked": [48, 390], "hidden": [260], "auto": false}',
+                encoding="utf-8")
             screen = m.AbertisSatSelectScreen(FakeSession())
-            self.assertEqual(screen.selection.selected, 48)
-            self.assertTrue(screen.only_selected)
-            self.assertEqual([r[2] for r in screen.rows if r[1] == "sat"], [48])
+            self.assertEqual(screen.selection.hidden, {260})
+            self.assertFalse(hasattr(screen.selection, "selected"))
+            visible = [r[2] for r in screen.rows if r[1] == "sat"]
+            self.assertNotIn(260, visible)
+            self.assertIn(48, visible)
+            self.assertGreater(len(visible), 1)
 
     def test_manager_screen_instantiates(self):
         screen = self.screen_mod.AbertisTpManagerScreen(FakeSession())
@@ -1293,7 +1286,6 @@ class TestScreens(unittest.TestCase):
         session = FakeSession()
         selector = self.screen_mod.AbertisSatSelectScreen(session)
         orb, tps = next((o, ts[:2]) for o, ts in selector.groups if len(ts) >= 2)
-        selector.selection.selected = orb
         selector.groups = [(orb, tps)]
         selector.selection.groups = selector.groups
         selector["actions"].actions["yellow"]()
@@ -1326,7 +1318,7 @@ class TestScreens(unittest.TestCase):
             self.assertEqual(session.opened[-1][1][0], tps[:1])
             selector["sat_list"].setCurrentIndex(0)
             selector._on_ok()
-            self.assertIsNone(selector._signal_ok)
+            self.assertEqual(session.opened[-1][1][0], tps[:1])
 
     def test_finder_live_retune_audio_and_restore(self):
         from unittest.mock import Mock, patch

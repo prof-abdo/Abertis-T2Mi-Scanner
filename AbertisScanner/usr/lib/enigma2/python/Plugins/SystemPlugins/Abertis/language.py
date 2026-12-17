@@ -158,6 +158,10 @@ STRINGS = {
     "Satellites selected: %d / %d     •     Transponders: %d": (
         "Satellites sélectionnés : %d / %d     •     Transpondeurs : %d",
         "الأقمار المختارة: %d / %d     •     الترددات: %d", "Satelliten: %d / %d     •     Transponder: %d"),
+    "Visible satellites: %d / %d     •     Transponders: %d": (
+        "Satellites visibles : %d / %d     •     Transpondeurs : %d",
+        "الأقمار الظاهرة: %d / %d     •     الترددات: %d", "Sichtbare Satelliten: %d / %d     •     Transponder: %d"),
+    "OK   Scan satellite": ("OK   Rechercher", "OK   بحث عن القمر", "OK   Satellit scannen"),
     "Orbit": ("Orbite", "المدار", "Orbit"), "Satellite": ("Satellite", "القمر", "Satellit"),
     "System": ("Système", "النظام", "System"),
     "%d transponders   /   %d PIDs": ("%d transpondeurs   /   %d PID", "%d ترددات   /   %d PID", "%d Transponder   /   %d PIDs"),
