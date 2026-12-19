@@ -1167,10 +1167,15 @@ class TestScreens(unittest.TestCase):
             _version, tps = tpdata.load_transponders(
                 str(SHARE / "abertis_transponders.json"))
             scanner = m.AbertisScannerScreen(FakeSession(), [tps[0]])
-            scanner._add_row("Test Channel", "1:0:1:1:1:1:0:0:0:0:")
-            m._list_move(scanner, "ch_list", 1)
+            scanner._add_row("Test Channel 1", "1:0:1:1:1:1:0:0:0:0:")
+            scanner._add_row("Test Channel 2", "1:0:1:2:1:1:0:0:0:0:")
+            self.assertEqual(m._list_index(scanner["ch_list"]), 1)
             scanner._on_selection_changed()
             scanner._on_ok()
+            m._list_move_to(scanner, "ch_list", "top")
+            self.assertEqual(m._list_index(scanner["ch_list"]), 0)
+            m._list_move(scanner, "ch_list", 1)
+            self.assertEqual(m._list_index(scanner["ch_list"]), 1)
 
             report = m.ScanReport(FakeSession(), "summary", [], True)
             m._list_move(report, "items", 1)

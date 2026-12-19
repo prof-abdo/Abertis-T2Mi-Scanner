@@ -1210,8 +1210,11 @@ class AbertisScannerScreen(Screen):
             visible.append(ui.row(self["ch_list"], build_row_text(meta), cells))
         try:
             self["ch_list"].setList(visible)
-            if follow and visible:
-                _list_native(self["ch_list"], ("goBottom", "bottom"))
+            if follow and visible and not _list_native(
+                    self["ch_list"], ("goBottom", "bottom")):
+                total = _list_count(self["ch_list"])
+                if total:
+                    _list_set_index(self["ch_list"], total - 1)
         except Exception:
             pass
         try:
