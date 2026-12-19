@@ -1,6 +1,13 @@
 [CENTER][SIZE=6][B]Abertis / T2Mi Scanner[/B][/SIZE]
 [SIZE=5]Scan Abertis, T2-MI & Multistream channels on OpenATV — Arabic, French, English and German UI[/SIZE]
-[SIZE=4]Version 1.6.11 — no OSCam, no ready-made channel lists[/SIZE][/CENTER]
+[SIZE=4]Version 1.6.12 — no OSCam, no ready-made channel lists[/SIZE][/CENTER]
+
+[B]New in 1.6.12 | Repair non-UTF-8 lamedb bytes (SetPicon crash)[/B]
+[LIST]
+[*]Scans can leave a Latin-1 degree byte (0xB0) in a lamedb provider line such as `p:DVB-S2 8PSK 12584V 330.0°E`. Plugins that read lamedb as UTF-8 (for example SetPicon on OpenPLi) then crash with UnicodeDecodeError.
+[*]The plugin now repairs stray Latin-1 bytes in lamedb to valid UTF-8 on startup, after a scan reports done, and before updating feed services. Valid UTF-8 text is not changed; the lamedb backup is taken after repair.
+[*]No changes to scanning, bouquets, satellite selection or TP Manager.
+[/LIST]
 
 [B]New in 1.6.11 | OpenPLi channel-list follow fix[/B]
 [LIST]
@@ -185,11 +192,11 @@ https://github.com/prof-abdo/Abertis-T2Mi-Scanner/releases/latest
 [*]Install it as root, replacing the filename with your version:
 [/LIST]
 
-[CODE]opkg install /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.11_all.ipk[/CODE]
+[CODE]opkg install /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.12_all.ipk[/CODE]
 
 From a USB stick:
 
-[CODE]opkg install /media/usb/enigma2-plugin-systemplugins-abertisscanner_1.6.11_all.ipk[/CODE]
+[CODE]opkg install /media/usb/enigma2-plugin-systemplugins-abertisscanner_1.6.12_all.ipk[/CODE]
 
 [B]Method 3 — Image local installer (image dependent):[/B]
 
@@ -209,7 +216,7 @@ From a USB stick:
 
 [B]Optional checksum check:[/B]
 
-[CODE]sha256sum /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.11_all.ipk[/CODE]
+[CODE]sha256sum /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.12_all.ipk[/CODE]
 
 Compare the result with the digest published on the release page.
 
@@ -358,6 +365,7 @@ Check the internet connection and confirm that Auto updates is ON under MENU →
 [*][B]1.6.9:[/B] Restore the full list once, remove checkboxes and run auto-detection directly.
 [*][B]1.6.10:[/B] Fix OpenPLi 10.0 / Python 3.12 MenuList API compatibility crash.
 [*][B]1.6.11:[/B] Follow new channel rows to the bottom on OpenPLi using a fallback.
+[*][B]1.6.12:[/B] Repair stray Latin-1 bytes in lamedb to UTF-8 to avoid SetPicon errors.
 [*][B]1.6.4:[/B] Restore the Abertis pipe for the 12583 V UHD T2-MI feed while keeping standard T2-MI direct.
 [*][B]1.6.3:[/B] Select the DVB-S tuner configured for the target satellite on multi-tuner receivers.
 [*][B]1.6.2:[/B] Direct T2-MI extraction on 16°E and 39°E, updated carrier parameters and catalog v14.

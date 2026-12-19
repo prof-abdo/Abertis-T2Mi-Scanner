@@ -61,6 +61,12 @@ def autostart(reason, **kwargs):
             tpdata.ensure_data_files()
         except Exception:
             pass
+        try:
+            from . import config, e2, feeds
+            if feeds.repair_lamedb_utf8(config.LAMEDB):
+                e2.reload_services()
+        except Exception:
+            pass
         install_hook()
         _bootstrap_playback()
 

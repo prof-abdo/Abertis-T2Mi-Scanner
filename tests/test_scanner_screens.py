@@ -1181,6 +1181,60 @@ class TestScreens(unittest.TestCase):
             m._list_move(report, "items", 1)
             self.assertEqual(m._list_index(report["items"]), 1)
 
+    def test_scan_done_repairs_invalid_lamedb_utf8(self):
+        from unittest.mock import patch
+        m = self.screen_mod
+        _version, tps = m.tpdata.load_transponders(self.config.TP_JSON)
+        tp = tps[0]
+        with tempfile.TemporaryDirectory() as folder:
+            lamedb = Path(folder) / "lamedb"
+            lamedb.write_bytes(
+                b"eDVB services /4/\ntransponders\n/\nservices\n"
+                b"p:DVB-S2 8PSK 12584V 330.0\xb0E,c:031fff,"
+                b"c:151f48,c:191390,C:2600,f:1\n"
+                b"end\n")
+            screen = m.AbertisScannerScreen(FakeSession(), [tp])
+            screen.jobs = [{"tp": tp, "orb": tp.orb,
+                            "title": tp.bouquet_title(), "feeds": None}]
+            screen.job_index = 0
+            screen.phase = "scan"
+            screen.controller = type("DoneController", (), {
+                "done": True, "services": [],
+                "signal_status": lambda self: {},
+            })()
+            with patch.object(self.config, "LAMEDB", str(lamedb)), \
+                    patch.object(m.e2, "reload_services",
+                                 return_value=True) as reload, \
+                    patch.object(screen, "_show_signal"), \
+                    patch.object(screen, "_update_progress"), \
+                    patch.object(m.builder, "build_feeds_for_tp",
+                                 return_value=([], [])), \
+                    patch.object(screen, "_finish_job"), \
+                    patch.object(screen, "_advance"):
+                screen._poll_inner()
+            self.assertIn(b"330.0\xc2\xb0E", lamedb.read_bytes())
+            reload.assert_called_once()
+
+    def test_autostart_repairs_invalid_lamedb_utf8(self):
+        import importlib
+        from unittest.mock import Mock, patch
+        plugin = importlib.import_module("Abertis.plugin")
+        with tempfile.TemporaryDirectory() as folder:
+            lamedb = Path(folder) / "lamedb"
+            lamedb.write_bytes(
+                b"eDVB services /4/\ntransponders\n/\nservices\n"
+                b"p:DVB-S2 8PSK 12584V 330.0\xb0E,c:031fff,"
+                b"c:151f48,c:191390,C:2600,f:1\n"
+                b"end\n")
+            reload = Mock(return_value=True)
+            with patch.object(plugin, "install_hook"), \
+                    patch.object(plugin, "_bootstrap_playback"), \
+                    patch.object(self.config, "LAMEDB", str(lamedb)), \
+                    patch.object(self.screen_mod.e2, "reload_services", reload):
+                plugin.autostart(0)
+            self.assertIn(b"330.0\xc2\xb0E", lamedb.read_bytes())
+            reload.assert_called_once()
+
     def test_close_callbacks_accept_no_argument(self):
         # Regression (live crash 01:11:21): OE-A openWithCallback invokes
         # the callback with zero args when a screen closes with close().

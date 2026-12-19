@@ -36,7 +36,7 @@ from . import bouquet as bouquet_mod
 from . import astracore
 from . import control_skin as ui
 from . import updates, __version__
-from . import builder, config, e2, enosat, keys as keys_mod, manifest, scanctrl, tpdata
+from . import builder, config, e2, enosat, feeds as feeds_mod, keys as keys_mod, manifest, scanctrl, tpdata
 from .feeds import discover_data_services
 from .tpdata import Transponder, group_by_orb, load_transponders, save_transponders
 from .worker import Worker
@@ -1894,6 +1894,12 @@ class AbertisScannerScreen(Screen):
             # astra extraction needs the frontend.
             self.controller = None
             gc.collect()
+            try:
+                if feeds_mod.repair_lamedb_utf8(config.LAMEDB):
+                    _log("scan: repaired invalid UTF-8 in lamedb")
+                    e2.reload_services()
+            except Exception as exc:
+                _log("scan: lamedb UTF-8 check failed: %s" % exc)
             feeds, native = builder.build_feeds_for_tp(
                 job["tp"], job["scanned"], _load_pnr(),
                 tpdata.load_fallback_feeds(), keys_mod.read_softcam_keys())

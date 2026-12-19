@@ -931,6 +931,45 @@ class TestExtractTp(unittest.TestCase):
         self.assertEqual(text.count(b"Abertis PID "), 6)
         self.assertEqual(writes.call_count, 1)
 
+    def test_lamedb_invalid_utf8_degree_byte_is_repaired(self):
+        from Abertis import feeds
+        raw = (
+            b"eDVB services /4/\ntransponders\n/\nservices\n"
+            b"03f0:0ce4b128:ea68:0000:1:0:0\n"
+            b"Abertis PID 8008\n"
+            b"p:DVB-S2 8PSK 12584V 330.0\xb0E,c:031fff,"
+            b"c:151f48,c:191390,C:2600,f:1\n"
+            b"end\n"
+        )
+        Path(self.lamedb).write_bytes(raw)
+        self.assertTrue(feeds.repair_lamedb_utf8(self.lamedb))
+        fixed = Path(self.lamedb).read_bytes()
+        self.assertEqual(
+            fixed,
+            raw.replace(b"330.0\xb0E", "330.0°E".encode("utf-8")))
+        self.assertFalse(feeds.repair_lamedb_utf8(self.lamedb))
+
+    def test_ensure_feed_services_repairs_invalid_utf8_before_backup(self):
+        from Abertis import feeds
+        raw = (
+            b"eDVB services /4/\ntransponders\n/\nservices\n"
+            b"p:DVB-S2 8PSK 12584V 330.0\xb0E,c:031fff,"
+            b"c:151f48,c:191390,C:2600,f:1\n"
+            b"end\n"
+        )
+        Path(self.lamedb).write_bytes(raw)
+        feed = tpdata.Feed(
+            pid=2270, sid=0x0CC6, tsid=0xEA76, onid=1,
+            namespace=0x00CE4000, data_pid=2270, pmt_pid=0x7270)
+        feeds.ensure_feed_services(self.lamedb, [feed], self.manifest)
+        data = Path(self.lamedb).read_bytes()
+        data.decode("utf-8")
+        self.assertIn("330.0°E".encode("utf-8"), data)
+        self.assertIn(b"Abertis PID 2270", data)
+        backup = Path(self.lamedb + ".abetris_scan.bak")
+        self.assertTrue(backup.exists())
+        backup.read_bytes().decode("utf-8")
+
     def test_auto_detect_feeds_from_lamedb(self):
         with open(self.lamedb, "w", encoding="utf-8") as f:
             f.write(

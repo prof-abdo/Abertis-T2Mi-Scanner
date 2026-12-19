@@ -22,8 +22,45 @@ def _read_lines(path):
         return f.read().splitlines(True)
 
 
+def _repair_utf8(data):
+    try:
+        data.decode("utf-8")
+        return data, False
+    except UnicodeDecodeError:
+        pass
+    text = data.decode("utf-8", "surrogateescape")
+    chars = []
+    for char in text:
+        code = ord(char)
+        if 0xDC80 <= code <= 0xDCFF:
+            chars.append(chr(code - 0xDC00))
+        else:
+            chars.append(char)
+    return "".join(chars).encode("utf-8"), True
+
+
+def repair_lamedb_utf8(path):
+    """Convert stray Latin-1 bytes (e.g. 0xB0 degree) to valid UTF-8.
+
+    OpenPLi images can write the transponder provider with a single 0xB0
+    byte; plugins reading lamedb as UTF-8 (SetPicon) then crash.  Valid
+    UTF-8 files are never touched.
+    """
+    try:
+        with open(path, "rb") as f:
+            data = f.read()
+    except OSError:
+        return False
+    fixed, changed = _repair_utf8(data)
+    if not changed:
+        return False
+    manifest.atomic_write(path, fixed)
+    return True
+
+
 def _write_lines(path, lines):
-    manifest.atomic_write(path, b"".join(lines))
+    data, _changed = _repair_utf8(b"".join(lines))
+    manifest.atomic_write(path, data)
 
 
 def _match(line):
@@ -84,6 +121,7 @@ def ensure_feed_service(lamedb_path, feed, manifest_path):
 
 def ensure_feed_services(lamedb_path, feeds, manifest_path):
     """Index only scanner-owned blocks and commit one update per mux."""
+    repair_lamedb_utf8(lamedb_path)
     lines = _read_lines(lamedb_path)
     indexes = {}
     for i in range(len(lines) - 2):
