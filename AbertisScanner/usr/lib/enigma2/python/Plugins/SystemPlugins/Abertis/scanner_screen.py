@@ -221,25 +221,120 @@ def _nav_shadow(screen):
     return shadow
 
 
+def _list_count(lst):
+    count = getattr(lst, "count", None)
+    if callable(count):
+        try:
+            return int(count())
+        except Exception:
+            pass
+    data = getattr(lst, "list", None)
+    if data is None:
+        data = getattr(lst, "_list", None)
+    try:
+        return len(data) if data is not None else 0
+    except Exception:
+        return 0
+
+
+def _list_index(lst, default=None):
+    for method in ("getCurrentIndex", "getSelectionIndex", "getSelectedIndex"):
+        getter = getattr(lst, method, None)
+        if callable(getter):
+            try:
+                value = getter()
+            except Exception:
+                continue
+            if value is not None:
+                try:
+                    return int(value)
+                except (TypeError, ValueError):
+                    continue
+    content = getattr(lst, "l", None)
+    getter = getattr(content, "getCurrentSelectionIndex", None)
+    if callable(getter):
+        try:
+            value = getter()
+            if value is not None:
+                return int(value)
+        except Exception:
+            pass
+    return default
+
+
+def _list_set_index(lst, index):
+    try:
+        index = max(0, int(index))
+    except (TypeError, ValueError):
+        return False
+    for method in ("setCurrentIndex", "moveToIndex", "setSelectionIndex"):
+        setter = getattr(lst, method, None)
+        if callable(setter):
+            try:
+                setter(index)
+                return True
+            except Exception:
+                continue
+    instance = getattr(lst, "instance", None)
+    setter = getattr(instance, "moveSelectionTo", None)
+    if callable(setter):
+        try:
+            setter(index)
+            return True
+        except Exception:
+            pass
+    return False
+
+
+def _list_native(lst, names):
+    for method in names:
+        fn = getattr(lst, method, None)
+        if callable(fn):
+            try:
+                fn()
+                return True
+            except Exception:
+                continue
+    instance = getattr(lst, "instance", None)
+    for method in names:
+        fn = getattr(instance, method, None)
+        if callable(fn):
+            try:
+                fn()
+                return True
+            except Exception:
+                continue
+    return False
+
+
 def _list_move(screen, name, delta):
     """Move the list selection with the native MenuList helpers.
 
     Use native multi-content rows or plain strings. OE-A treats a
-    one-element tuple as a non-selectable header.
+    one-element tuple as a non-selectable header. OpenPLi's MenuList
+    lacks the go* helpers and uses up/down/pageUp/pageDown instead.
     """
     try:
         lst = screen[name]
-        if not lst.count():
+        total = _list_count(lst)
+        if not total:
             return
         if delta == -1:
-            lst.goLineUp()
+            moved = _list_native(lst, ("goLineUp", "up"))
+            step = -1
         elif delta == 1:
-            lst.goLineDown()
+            moved = _list_native(lst, ("goLineDown", "down"))
+            step = 1
         elif delta < 0:
-            lst.goPageUp()
+            moved = _list_native(lst, ("goPageUp", "pageUp"))
+            step = -total
         else:
-            lst.goPageDown()
-        index = lst.getCurrentIndex()
+            moved = _list_native(lst, ("goPageDown", "pageDown"))
+            step = total
+        if not moved:
+            current = _list_index(lst, 0)
+            _list_set_index(lst, max(0, min(total - 1, current + step)))
+        index = _list_index(lst)
         _nav_shadow(screen)[name] = index
         _log("nav %s: index %s" % (name, index))
     except Exception as exc:
@@ -249,13 +344,18 @@ def _list_move(screen, name, delta):
 def _list_move_to(screen, name, where):
     try:
         lst = screen[name]
-        if not lst.count():
+        total = _list_count(lst)
+        if not total:
             return
         if where == "top":
-            lst.goTop()
+            moved = _list_native(lst, ("goTop", "top"))
+            target = 0
         else:
-            lst.goBottom()
-        index = lst.getCurrentIndex()
+            moved = _list_native(lst, ("goBottom", "bottom"))
+            target = total - 1
+        if not moved:
+            _list_set_index(lst, target)
+        index = _list_index(lst)
         _nav_shadow(screen)[name] = index
         _log("nav %s: index %s" % (name, index))
     except Exception as exc:
@@ -365,11 +465,11 @@ class AbertisMenuScreen(Screen):
         self["status"].setText("")
         self.rows = rows
         self["items"].setList(["   " + row for row in rows])
-        self["items"].setCurrentIndex(index)
+        _list_set_index(self["items"], index)
         self.preview()
 
     def preview(self):
-        index = self["items"].getCurrentIndex()
+        index = _list_index(self["items"], 0)
         if index < 0 or index >= len(self.rows):
             return
         if self.page == "Language":
@@ -411,7 +511,7 @@ class AbertisMenuScreen(Screen):
     def select(self):
         if self.waiting:
             return
-        index = self["items"].getCurrentIndex()
+        index = _list_index(self["items"], 0)
         try:
             if self.page == "Settings":
                 if index < 2:
@@ -494,7 +594,8 @@ class ScanReport(Screen):
             ["OkCancelActions", "DirectionActions", "ColorActions"],
             {"up": lambda: _list_move(self, "items", -1),
              "down": lambda: _list_move(self, "items", 1),
-             "ok": lambda: self.close(self.choices[self["items"].getCurrentIndex()][1]),
+             "ok": lambda: self.close(
+                 self.choices[_list_index(self["items"], 0)][1]),
              "cancel": lambda: self.close("discard"), "red": lambda: self.close("discard"),
              "green": lambda: self.close("save") if can_save else None,
              "yellow": lambda: self.close("retry") if failures else None}, prio=-1)
@@ -599,7 +700,7 @@ class AbertisSatSelectScreen(Screen):
             signal_summary=getattr(self, "_signal_summary", None),
             hide_mode=self.hide_mode)
         lst = self["sat_list"]
-        index = max(0, min(lst.getCurrentIndex(), len(self.rows) - 1))
+        index = max(0, min(_list_index(lst, 0), len(self.rows) - 1))
         items = []
         for text, kind, orb in self.rows:
             if kind == "sat":
@@ -612,7 +713,7 @@ class AbertisSatSelectScreen(Screen):
                 cells = (text,)
             items.append(ui.row(lst, text, cells))
         lst.setList(items)
-        lst.setCurrentIndex(index)
+        _list_set_index(lst, index)
         self._nav_index = {"sat_list": index}
         visible = self.selection.visible_groups()
         self["info_lbl"].setText(
@@ -657,11 +758,8 @@ class AbertisSatSelectScreen(Screen):
             self[key].setText(value)
 
     def _current_row(self):
-        try:
-            index = int(self["sat_list"].getCurrentIndex())
-        except Exception:
-            index = -1
-        if 0 <= index < len(self.rows):
+        index = _list_index(self["sat_list"])
+        if index is not None and 0 <= index < len(self.rows):
             return self.rows[index]
         try:
             current = self["sat_list"].getCurrent()
@@ -677,9 +775,8 @@ class AbertisSatSelectScreen(Screen):
 
     def _cycle_row(self):
         # LEFT/RIGHT: jump to previous/next satellite row.
-        try:
-            index = self["sat_list"].getCurrentIndex()
-        except Exception:
+        index = _list_index(self["sat_list"])
+        if index is None:
             return
         orb_rows = [i for i, row in enumerate(self.rows) if row[1] == "sat"]
         if not orb_rows:
@@ -688,10 +785,7 @@ class AbertisSatSelectScreen(Screen):
         # list navigation, so LEFT is treated as "previous satellite".
         previous = [i for i in orb_rows if i < index]
         target = previous[-1] if previous else orb_rows[-1]
-        try:
-            self["sat_list"].setCurrentIndex(target)
-        except Exception:
-            pass
+        _list_set_index(self["sat_list"], target)
 
     def _on_ok(self):
         row = self._current_row()
@@ -722,10 +816,7 @@ class AbertisSatSelectScreen(Screen):
             self._focus_top_row()
 
     def _focus_top_row(self):
-        try:
-            self["sat_list"].setCurrentIndex(0)
-        except Exception:
-            pass
+        _list_set_index(self["sat_list"], 0)
         self._nav_index = {"sat_list": 0}
         self._preview()
 
@@ -1120,11 +1211,12 @@ class AbertisScannerScreen(Screen):
         try:
             self["ch_list"].setList(visible)
             if follow and visible:
-                self["ch_list"].goBottom()
+                _list_native(self["ch_list"], ("goBottom", "bottom"))
         except Exception:
             pass
         try:
-            _nav_shadow(self)["ch_list"] = self["ch_list"].getCurrentIndex()
+            _nav_shadow(self)["ch_list"] = _list_index(
+                self["ch_list"])
         except Exception:
             pass
 
@@ -1198,7 +1290,7 @@ class AbertisScannerScreen(Screen):
     def _on_selection_changed(self):
         """Fill the CHANNEL INSPECTOR labels for the selected row."""
         try:
-            index = self["ch_list"].getCurrentIndex()
+            index = _list_index(self["ch_list"])
             if index is None or index < 0 or index >= len(self._view):
                 return
             entry = self.rows_data[self._view[index]]
@@ -1231,10 +1323,7 @@ class AbertisScannerScreen(Screen):
             pass
 
     def _on_ok(self):
-        try:
-            index = self["ch_list"].getCurrentIndex()
-        except Exception:
-            return
+        index = _list_index(self["ch_list"])
         if index is None or index < 0 or index >= len(self._view):
             return
         entry = self.rows_data[self._view[index]]
@@ -2079,10 +2168,7 @@ class AbertisTpManagerScreen(Screen):
         self._nav_index = {"tp_list": 0}
 
     def _selected_index(self):
-        try:
-            return self["tp_list"].getCurrentIndex()
-        except Exception:
-            return None
+        return _list_index(self["tp_list"])
 
     def _selected_tp(self):
         index = self._selected_index()

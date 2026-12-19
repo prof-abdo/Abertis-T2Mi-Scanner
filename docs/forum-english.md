@@ -1,6 +1,12 @@
 [CENTER][SIZE=6][B]Abertis / T2Mi Scanner[/B][/SIZE]
 [SIZE=5]Scan Abertis, T2-MI & Multistream channels on OpenATV — Arabic, French, English and German UI[/SIZE]
-[SIZE=4]Version 1.6.9 — no OSCam, no ready-made channel lists[/SIZE][/CENTER]
+[SIZE=4]Version 1.6.10 — no OSCam, no ready-made channel lists[/SIZE][/CENTER]
+
+[B]New in 1.6.10 | OpenPLi 10.0 / Python 3.12 compatibility[/B]
+[LIST]
+[*]Fixed a crash when opening the plugin on images whose MenuList lacks the OpenATV helper methods (reported on OpenPLi 10.0 with Python 3.12): list navigation and selection now fall back to getSelectionIndex/moveToIndex and up/down/pageUp/pageDown.
+[*]OpenATV, Egami and old images keep using the same satellite list, OK direct scan, TP Manager and language behavior.
+[/LIST]
 
 [B]New in 1.6.9 | Full satellite list and direct scanning[/B]
 [LIST]
@@ -174,11 +180,11 @@ https://github.com/prof-abdo/Abertis-T2Mi-Scanner/releases/latest
 [*]Install it as root, replacing the filename with your version:
 [/LIST]
 
-[CODE]opkg install /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.9_all.ipk[/CODE]
+[CODE]opkg install /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.10_all.ipk[/CODE]
 
 From a USB stick:
 
-[CODE]opkg install /media/usb/enigma2-plugin-systemplugins-abertisscanner_1.6.9_all.ipk[/CODE]
+[CODE]opkg install /media/usb/enigma2-plugin-systemplugins-abertisscanner_1.6.10_all.ipk[/CODE]
 
 [B]Method 3 — Image local installer (image dependent):[/B]
 
@@ -198,7 +204,7 @@ From a USB stick:
 
 [B]Optional checksum check:[/B]
 
-[CODE]sha256sum /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.9_all.ipk[/CODE]
+[CODE]sha256sum /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.10_all.ipk[/CODE]
 
 Compare the result with the digest published on the release page.
 
@@ -345,6 +351,7 @@ Check the internet connection and confirm that Auto updates is ON under MENU →
 [*][B]1.6.7:[/B] Remove ON/OFF from the satellite screen and scan directly with OK, hide/show satellites, and direct transponder scan in TP Manager (Edit on Blue).
 [*][B]1.6.8:[/B] Fix OK in the satellite screen, show/hide markers and 30W recovery, with a "Show all satellites" action.
 [*][B]1.6.9:[/B] Restore the full list once, remove checkboxes and run auto-detection directly.
+[*][B]1.6.10:[/B] Fix OpenPLi 10.0 / Python 3.12 MenuList API compatibility crash.
 [*][B]1.6.4:[/B] Restore the Abertis pipe for the 12583 V UHD T2-MI feed while keeping standard T2-MI direct.
 [*][B]1.6.3:[/B] Select the DVB-S tuner configured for the target satellite on multi-tuner receivers.
 [*][B]1.6.2:[/B] Direct T2-MI extraction on 16°E and 39°E, updated carrier parameters and catalog v14.

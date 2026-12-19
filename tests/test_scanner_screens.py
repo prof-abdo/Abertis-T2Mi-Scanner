@@ -64,10 +64,6 @@ class FakeMenuList(object):
     def setCurrentIndex(self, index):
         self._index = index
 
-    def goBottom(self):
-        if self._list:
-            self._index = len(self._list) - 1
-
     def enableAutoNavigation(self, value):
         pass
 
@@ -93,12 +89,54 @@ class FakeMenuList(object):
         return len(self._list)
 
 
+class OpenPliMenuList(object):
+    """MenuList as shipped by OpenPLi (no OpenATV convenience helpers)."""
+
+    def __init__(self, items=None, enableWrapAround=True, content=None):
+        self._list = list(items or [])
+        self._index = 0
+        self.onSelectionChanged = []
+        self.instance = None
+
+    def setList(self, items):
+        self._list = list(items)
+
+    def getCurrent(self):
+        return self._list[self._index] if self._list else None
+
+    def getSelectionIndex(self):
+        return self._index
+
+    def getSelectedIndex(self):
+        return self._index
+
+    def moveToIndex(self, index):
+        if self.instance is not None:
+            self.instance.moveSelectionTo(index)
+        self._index = index
+
+    def up(self):
+        self._index = max(0, self._index - 1)
+
+    def down(self):
+        self._index = min(max(0, len(self._list) - 1), self._index + 1)
+
+    def pageUp(self):
+        self._index = 0
+
+    def pageDown(self):
+        self._index = max(0, len(self._list) - 1)
+
+
 class FakeLabel(object):
     def __init__(self, text=""):
         self.text = text
 
     def setText(self, text):
         self.text = text
+
+    def getText(self):
+        return self.text
 
 
 class FakeProgressBar(object):
@@ -1085,6 +1123,58 @@ class TestScreens(unittest.TestCase):
         self.assertEqual(len(session.opened), 1)
         self.assertIs(session.opened[0][0],
                       self.screen_mod.AbertisScannerScreen)
+
+    def test_screens_work_with_openpli_menulist_api(self):
+        from unittest.mock import patch
+        m = self.screen_mod
+
+        def openpli_table(screen, name):
+            for title, offset in m.ui.LISTS[name][0]:
+                if title:
+                    screen["col_%d" % offset] = FakeLabel()
+            return OpenPliMenuList()
+
+        with tempfile.TemporaryDirectory() as folder, patch.multiple(
+                m.config, STATE_FILE=folder + "/state.json"), \
+                patch.object(m, "MenuList", OpenPliMenuList), \
+                patch.object(m.ui, "table_list", side_effect=openpli_table):
+            menu = m.AbertisMenuScreen(FakeSession())
+            m._list_move(menu, "items", 1)
+            self.assertEqual(m._list_index(menu["items"]), 1)
+            menu.select()
+            self.assertEqual(len(menu.session.opened), 1)
+
+            session = FakeSession()
+            screen = m.AbertisSatSelectScreen(session)
+            self.assertEqual(len(screen.rows[len(screen.groups):]), 3)
+            m._list_move(screen, "sat_list", 1)
+            self.assertEqual(m._list_index(screen["sat_list"]), 1)
+            screen._on_ok()
+            self.assertEqual(len(session.opened), 1)
+            self.assertIs(session.opened[0][0], m.AbertisScannerScreen)
+            self.assertEqual({tp.orb for tp in session.opened[0][1][0]},
+                             {screen.rows[1][2]})
+            screen["sat_list"].moveToIndex(0)
+            m._list_move_to(screen, "sat_list", "bottom")
+            self.assertEqual(m._list_index(screen["sat_list"]),
+                             len(screen.rows) - 1)
+
+            manager = m.AbertisTpManagerScreen(FakeSession())
+            self.assertEqual(manager._selected_index(), 0)
+            self.assertIsNotNone(manager._selected_tp())
+
+            from Abertis import tpdata
+            _version, tps = tpdata.load_transponders(
+                str(SHARE / "abertis_transponders.json"))
+            scanner = m.AbertisScannerScreen(FakeSession(), [tps[0]])
+            scanner._add_row("Test Channel", "1:0:1:1:1:1:0:0:0:0:")
+            m._list_move(scanner, "ch_list", 1)
+            scanner._on_selection_changed()
+            scanner._on_ok()
+
+            report = m.ScanReport(FakeSession(), "summary", [], True)
+            m._list_move(report, "items", 1)
+            self.assertEqual(m._list_index(report["items"]), 1)
 
     def test_close_callbacks_accept_no_argument(self):
         # Regression (live crash 01:11:21): OE-A openWithCallback invokes
