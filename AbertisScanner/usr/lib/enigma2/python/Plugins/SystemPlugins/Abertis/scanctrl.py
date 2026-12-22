@@ -24,11 +24,15 @@ def _const(cls, name, default=None):
     return getattr(cls, name, default)
 
 
-def build_sat_transponder(tp, parm_cls=None):
+def build_sat_transponder(tp, parm_cls=None, use_t2mi=True):
     """Build an eDVBFrontendParametersSatellite from a Transponder.
 
     Field assignment follows OE-A ScanSetup.getInitialTransponderList.
     parm_cls is injectable for offline tests.
+
+    Outer scans must keep the frontend in normal TS mode (use_t2mi=False):
+    OpenATV passes t2mi_plp_id to the driver, and some tuners then switch
+    to hardware T2-MI decapsulation and return no PAT/SDT services.
     """
     if parm_cls is None:
         from enigma import eDVBFrontendParametersSatellite as parm_cls
@@ -76,11 +80,12 @@ def build_sat_transponder(tp, parm_cls=None):
         "pls_code": tp.pls_code if tp.pls_code is not None else _const(
             parm_cls, "PLS_Default_Gold_Code", 0),
         "t2mi_plp_id": (int(tp.t2mi_plp_id)
-                        if tp.t2mi_plp_id is not None
+                        if use_t2mi and tp.t2mi_plp_id is not None
                         else _const(parm_cls, "No_T2MI_PLP_Id", -1)),
-        "t2mi_pid": (int(tp.t2mi_pid) if tp.t2mi_pid is not None else
-                     (int(tp.pids[0]) if tp.kind == "t2mi" and tp.pids
-                      else _const(parm_cls, "T2MI_Default_Pid", 4096))),
+        "t2mi_pid": (int(tp.t2mi_pid) if use_t2mi and tp.t2mi_pid is not None
+                     else (int(tp.pids[0]) if use_t2mi and tp.kind == "t2mi"
+                           and tp.pids else
+                           _const(parm_cls, "T2MI_Default_Pid", 4096))),
     }
     for key, value in values.items():
         if value is None:
@@ -157,7 +162,8 @@ class ScanController(object):
                  feid_finder=None, on_new=None):
         self.session = session
         self._scan_factory = scan_factory
-        self._parm_builder = parm_builder or build_sat_transponder
+        self._parm_builder = parm_builder or (
+            lambda tp: build_sat_transponder(tp, use_t2mi=False))
         self._feid_finder = feid_finder or find_feid
         self.on_new = on_new
         self.scan = None

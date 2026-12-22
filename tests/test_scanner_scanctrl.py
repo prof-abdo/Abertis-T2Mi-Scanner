@@ -233,6 +233,27 @@ class TestParmBuilding(unittest.TestCase):
         self.assertEqual(parm.t2mi_plp_id, 2)
         self.assertEqual(parm.t2mi_pid, 8008)
 
+    def test_outer_scan_disables_hardware_t2mi_plp(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        tp = self._tp(12073000)
+        parm = scanctrl.build_sat_transponder(
+            tp, parm_cls=FakeParm, use_t2mi=False)
+        self.assertEqual(parm.t2mi_plp_id, FakeParm.No_T2MI_PLP_Id)
+        self.assertEqual(parm.t2mi_pid, FakeParm.T2MI_Default_Pid)
+        fake_scan = FakeScan()
+        controller = scanctrl.ScanController(
+            FakeSession(), scan_factory=lambda: fake_scan,
+            feid_finder=lambda pos: 0)
+        with patch.dict(sys.modules, {
+                "enigma": SimpleNamespace(
+                    eDVBFrontendParametersSatellite=FakeParm)}):
+            self.assertEqual(controller.start_tp(tp), 0)
+        self.assertEqual(fake_scan.parm.t2mi_plp_id,
+                         FakeParm.No_T2MI_PLP_Id)
+        self.assertEqual(fake_scan.parm.t2mi_pid,
+                         FakeParm.T2MI_Default_Pid)
+
 
 class TestTunerSelection(unittest.TestCase):
     def _with_manager(self, manager):

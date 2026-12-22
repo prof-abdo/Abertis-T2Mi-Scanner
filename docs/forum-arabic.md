@@ -1,6 +1,12 @@
 [CENTER][SIZE=6][B]Abertis / T2Mi Scanner[/B][/SIZE]
 [SIZE=5]بلوجين عربي لبحث قنوات Abertis وT2-MI وMultistream على OpenATV[/SIZE]
-[SIZE=4]الإصدار 1.6.12 — بدون OSCam[/SIZE][/CENTER]
+[SIZE=4]الإصدار 1.6.13 — بدون OSCam[/SIZE][/CENTER]
+
+[B]جديد الإصدار 1.6.13 | إصلاح البحث على ترددات 4.8E T2-MI التي ترجع 0 قناة[/B]
+[LIST]
+[*]البحث الخارجي لم يعد يرسل حقلي T2-MI PLP/PID إلى `eComponentScan`. فـ OpenATV يتم تمرير `t2mi_plp_id` إلى الدرايفر؛ في بعض التونرات (تم الإبلاغ على Uclan/OpenATV مع 4.8E 12073 H) يشغّل ذلك وضع T2-MI العتادي فيلقط التردد الإشارة دون إرجاع خدمات PAT/SDT. الآن يُجبر البلوجين وضع TS العادي أثناء البحث، ويبقى استخراج T2-MI يستعمل PLP/PID من الكتالوج داخل Astra.
+[*]يبقى SatFinder والتعديل اليدوي للتردد يحتفظان بخياري T2-MI.
+[/LIST]
 
 [B]جديد الإصدار 1.6.12 | إصلاح بايتات lamedb غير UTF-8 (كراش SetPicon)[/B]
 [LIST]
@@ -195,11 +201,11 @@ https://github.com/prof-abdo/Abertis-T2Mi-Scanner/releases/latest
 [*]نفّذ الأمر مع تبديل اسم الملف حسب النسخة:
 [/LIST]
 
-[CODE]opkg install /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.12_all.ipk[/CODE]
+[CODE]opkg install /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.13_all.ipk[/CODE]
 
 إذا كان الملف على USB:
 
-[CODE]opkg install /media/usb/enigma2-plugin-systemplugins-abertisscanner_1.6.12_all.ipk[/CODE]
+[CODE]opkg install /media/usb/enigma2-plugin-systemplugins-abertisscanner_1.6.13_all.ipk[/CODE]
 
 [B]الطريقة 3 — من واجهة الصورة (حسب الصورة):[/B]
 
@@ -219,7 +225,7 @@ https://github.com/prof-abdo/Abertis-T2Mi-Scanner/releases/latest
 
 [B]التحقق من سلامة الملف (اختياري):[/B]
 
-[CODE]sha256sum /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.12_all.ipk[/CODE]
+[CODE]sha256sum /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.13_all.ipk[/CODE]
 
 قارن الناتج بالبصمة المعروضة في صفحة الإصدار.
 
@@ -400,6 +406,7 @@ https://github.com/prof-abdo/Abertis-T2Mi-Scanner/releases/latest
 [*][B]1.6.10:[/B] إصلاح كراش توافق MenuList على OpenPLi 10.0 وPython 3.12.
 [*][B]1.6.11:[/B] متابعة قائمة القنوات إلى آخر صف على OpenPLi باستعمال البديل المتوافق.
 [*][B]1.6.12:[/B] إصلاح بايتات Latin-1 غير الصالحة في lamedb إلى UTF-8 لمنع كراش SetPicon.
+[*][B]1.6.13:[/B] إبقاء البحث الخارجي في وضع TS العادي حتى ترجع ترددات T2-MI على OpenATV/Uclan (4.8E 12073 H) خدماتها.
 [*][B]1.6.4:[/B] استعادة مسار Abertis pipe لتردد 12583 V الخاص بقنوات UHD مع إبقاء T2-MI القياسي مباشراً.
 [*][B]1.6.3:[/B] اختيار تيونر DVB-S المضبوط على القمر الهدف في الأجهزة متعددة التيونرات.
 [*][B]1.6.2:[/B] استخراج T2-MI المباشر على 16°E و39°E، تحديث إعدادات الحوامل والكتالوج الإصدار 14.

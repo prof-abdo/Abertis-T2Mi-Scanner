@@ -1,6 +1,12 @@
 [CENTER][SIZE=6][B]Abertis / T2Mi Scanner[/B][/SIZE]
 [SIZE=5]Scan Abertis, T2-MI & Multistream channels on OpenATV — Arabic, French, English and German UI[/SIZE]
-[SIZE=4]Version 1.6.12 — no OSCam, no ready-made channel lists[/SIZE][/CENTER]
+[SIZE=4]Version 1.6.13 — no OSCam, no ready-made channel lists[/SIZE][/CENTER]
+
+[B]New in 1.6.13 | Fix 4.8E T2-MI transponder scan returning 0 services[/B]
+[LIST]
+[*]Outer scans no longer pass T2-MI PLP/PID fields to eComponentScan. OpenATV forwards `t2mi_plp_id` to the driver; on some tuners (reported on Uclan/OpenATV with 4.8E 12073 H) this switches hardware T2-MI mode, so the frequency locks but no PAT/SDT services are returned. The plugin now forces normal TS mode for scanning; T2-MI extraction still uses the catalog PLP/PID in Astra.
+[*]SatFinder and manual TP tuning keep their T2-MI controls.
+[/LIST]
 
 [B]New in 1.6.12 | Repair non-UTF-8 lamedb bytes (SetPicon crash)[/B]
 [LIST]
@@ -192,11 +198,11 @@ https://github.com/prof-abdo/Abertis-T2Mi-Scanner/releases/latest
 [*]Install it as root, replacing the filename with your version:
 [/LIST]
 
-[CODE]opkg install /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.12_all.ipk[/CODE]
+[CODE]opkg install /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.13_all.ipk[/CODE]
 
 From a USB stick:
 
-[CODE]opkg install /media/usb/enigma2-plugin-systemplugins-abertisscanner_1.6.12_all.ipk[/CODE]
+[CODE]opkg install /media/usb/enigma2-plugin-systemplugins-abertisscanner_1.6.13_all.ipk[/CODE]
 
 [B]Method 3 — Image local installer (image dependent):[/B]
 
@@ -216,7 +222,7 @@ From a USB stick:
 
 [B]Optional checksum check:[/B]
 
-[CODE]sha256sum /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.12_all.ipk[/CODE]
+[CODE]sha256sum /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.13_all.ipk[/CODE]
 
 Compare the result with the digest published on the release page.
 
@@ -366,6 +372,7 @@ Check the internet connection and confirm that Auto updates is ON under MENU →
 [*][B]1.6.10:[/B] Fix OpenPLi 10.0 / Python 3.12 MenuList API compatibility crash.
 [*][B]1.6.11:[/B] Follow new channel rows to the bottom on OpenPLi using a fallback.
 [*][B]1.6.12:[/B] Repair stray Latin-1 bytes in lamedb to UTF-8 to avoid SetPicon errors.
+[*][B]1.6.13:[/B] Keep outer scans in normal TS mode so OpenATV/Uclan T2-MI transponders (4.8E 12073 H) return services.
 [*][B]1.6.4:[/B] Restore the Abertis pipe for the 12583 V UHD T2-MI feed while keeping standard T2-MI direct.
 [*][B]1.6.3:[/B] Select the DVB-S tuner configured for the target satellite on multi-tuner receivers.
 [*][B]1.6.2:[/B] Direct T2-MI extraction on 16°E and 39°E, updated carrier parameters and catalog v14.
