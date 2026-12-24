@@ -1479,8 +1479,8 @@ class TestScreens(unittest.TestCase):
 
     def test_manager_screen_instantiates(self):
         screen = self.screen_mod.AbertisTpManagerScreen(FakeSession())
-        self.assertEqual(len(screen.transponders), 44)
-        self.assertEqual(len(screen["tp_list"]._list), 44)
+        self.assertEqual(len(screen.transponders), 50)
+        self.assertEqual(len(screen["tp_list"]._list), 50)
 
     def test_tp_manager_ok_scans_directly_and_blue_edits(self):
         from unittest.mock import Mock

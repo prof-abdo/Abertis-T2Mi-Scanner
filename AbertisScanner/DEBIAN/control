@@ -1,5 +1,5 @@
 Package: enigma2-plugin-systemplugins-abertisscanner
-Version: 1.6.13
+Version: 1.6.14
 Description: Abertis / T2Mi Scanner for OpenATV
 Maintainer: prof-abdo / KingCS <prof-abdo@users.noreply.github.com>
 Architecture: all

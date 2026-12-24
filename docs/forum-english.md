@@ -1,6 +1,15 @@
 [CENTER][SIZE=6][B]Abertis / T2Mi Scanner[/B][/SIZE]
 [SIZE=5]Scan Abertis, T2-MI & Multistream channels on OpenATV — Arabic, French, English and German UI[/SIZE]
-[SIZE=4]Version 1.6.13 — no OSCam, no ready-made channel lists[/SIZE][/CENTER]
+[SIZE=4]Version 1.6.14 — no OSCam, no ready-made channel lists[/SIZE][/CENTER]
+
+[B]New in 1.6.14 | Catalog v15: Eutelsat 5W French Multistream and radio[/B]
+[LIST]
+[*]Added 12648 V 29500 8/9 8PSK — PLS Gold 121212: MIS Stream 1 and Stream 2.
+[*]Added 12732 V 29500 8/9 8PSK — PLS Gold 50416: MIS Streams 1, 4 and 6. Current KingOfSat lists 12732 V rather than 12739 V.
+[*]Added 11461 H (11460.80) 5780 3/4 DVB-S2 QPSK — NRJ / towerCast radio, which is a regular DVB-S2 service rather than Multistream.
+[*]Automatic catalog upgrade from v14 to v15 preserves manual or customized transponders.
+[*]Reception requires a tuner supporting Multistream MIS and the relevant beam coverage; scanning uses the catalog PLS and stream values.
+[/LIST]
 
 [B]New in 1.6.13 | Fix 4.8E T2-MI transponder scan returning 0 services[/B]
 [LIST]
@@ -198,11 +207,11 @@ https://github.com/prof-abdo/Abertis-T2Mi-Scanner/releases/latest
 [*]Install it as root, replacing the filename with your version:
 [/LIST]
 
-[CODE]opkg install /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.13_all.ipk[/CODE]
+[CODE]opkg install /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.14_all.ipk[/CODE]
 
 From a USB stick:
 
-[CODE]opkg install /media/usb/enigma2-plugin-systemplugins-abertisscanner_1.6.13_all.ipk[/CODE]
+[CODE]opkg install /media/usb/enigma2-plugin-systemplugins-abertisscanner_1.6.14_all.ipk[/CODE]
 
 [B]Method 3 — Image local installer (image dependent):[/B]
 
@@ -222,7 +231,7 @@ From a USB stick:
 
 [B]Optional checksum check:[/B]
 
-[CODE]sha256sum /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.13_all.ipk[/CODE]
+[CODE]sha256sum /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.14_all.ipk[/CODE]
 
 Compare the result with the digest published on the release page.
 
@@ -373,6 +382,7 @@ Check the internet connection and confirm that Auto updates is ON under MENU →
 [*][B]1.6.11:[/B] Follow new channel rows to the bottom on OpenPLi using a fallback.
 [*][B]1.6.12:[/B] Repair stray Latin-1 bytes in lamedb to UTF-8 to avoid SetPicon errors.
 [*][B]1.6.13:[/B] Keep outer scans in normal TS mode so OpenATV/Uclan T2-MI transponders (4.8E 12073 H) return services.
+[*][B]1.6.14:[/B] Catalog v15 adds Eutelsat 5W French Multistream streams and 11461 H radio.
 [*][B]1.6.4:[/B] Restore the Abertis pipe for the 12583 V UHD T2-MI feed while keeping standard T2-MI direct.
 [*][B]1.6.3:[/B] Select the DVB-S tuner configured for the target satellite on multi-tuner receivers.
 [*][B]1.6.2:[/B] Direct T2-MI extraction on 16°E and 39°E, updated carrier parameters and catalog v14.
