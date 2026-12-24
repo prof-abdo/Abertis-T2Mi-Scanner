@@ -161,7 +161,9 @@ class TestParmBuilding(unittest.TestCase):
         raise AssertionError("tp not found")
 
     def test_italian_mis_tuner_parameters(self):
-        streams = [t for t in self.tps if t.orb == 90 and t.kind == "mis"]
+        streams = [t for t in self.tps if t.orb == 90 and t.kind == "mis"
+                   and (t.is_id, t.freq_khz) in (
+                       (14, 12226400), (15, 12303100), (17, 12466100))]
         self.assertEqual([t.is_id for t in streams], [14, 15, 17])
         for tp, freq, sr, fec, mod in zip(streams, [12226.4, 12303.1, 12466.1],
                 [31400, 31400, 41950], [4, 6, 4], [4, 2, 4]):

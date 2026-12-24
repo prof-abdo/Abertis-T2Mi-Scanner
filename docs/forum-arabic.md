@@ -1,6 +1,15 @@
 [CENTER][SIZE=6][B]Abertis / T2Mi Scanner[/B][/SIZE]
 [SIZE=5]بلوجين عربي لبحث قنوات Abertis وT2-MI وMultistream على OpenATV[/SIZE]
-[SIZE=4]الإصدار 1.6.14 — بدون OSCam[/SIZE][/CENTER]
+[SIZE=4]الإصدار 1.6.15 — بدون OSCam[/SIZE][/CENTER]
+
+[B]جديد الإصدار 1.6.15 | الكتالوج v16: جميع تدفقات Multistream المتاحة من KingOfSat[/B]
+[LIST]
+[*]Eutelsat 5W: إضافة 19 تدفق MIS من KingOfSat على 12535.5 H (1، 4، 9)، و12564 V (1، 3، 5، 11، 21)، و12585 H (1، 11)، و12606 V (4؛ ويبقى Stream 5 هو T2-MI)، و12627 H (1، 2، 3، 5)، و12690 V (1، 7، 8، 10).
+[*]Eutelsat 9E: إضافة 19 تدفقاً إيطالياً MIS على 12111 V (1، 3، 4)، و12149 V (1، 2)، و12226.4 V (16، 19، 20)، و12303.1 V (21، 22)، و12341 V (33، 35، 36)، و12379.5 V (18، 24، 25)، و12466.1 V (12، 13، 23)، مع الاحتفاظ بالتدفقات المؤكدة الموجودة.
+[*]Eutelsat 16E: إضافة 12537.3 V تدفق 3 (QPSK 13917 3/4، PLS Gold 210115).
+[*]ترقية تلقائية للكتالوج من v15 إلى v16 (89 تردداً) مع الحفاظ على الإدخالات اليدوية/المعدلة؛ بقيت حوامل T2-MI وإعداداتها كما هي.
+[*]الاستقبال يتطلب موالفاً يدعم Multistream MIS وتغطية الحزمة المناسبة.
+[/LIST]
 
 [B]جديد الإصدار 1.6.14 | الكتالوج v15: ترددات Eutelsat 5W الفرنسية Multistream والراديو[/B]
 [LIST]
@@ -210,11 +219,11 @@ https://github.com/prof-abdo/Abertis-T2Mi-Scanner/releases/latest
 [*]نفّذ الأمر مع تبديل اسم الملف حسب النسخة:
 [/LIST]
 
-[CODE]opkg install /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.14_all.ipk[/CODE]
+[CODE]opkg install /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.15_all.ipk[/CODE]
 
 إذا كان الملف على USB:
 
-[CODE]opkg install /media/usb/enigma2-plugin-systemplugins-abertisscanner_1.6.14_all.ipk[/CODE]
+[CODE]opkg install /media/usb/enigma2-plugin-systemplugins-abertisscanner_1.6.15_all.ipk[/CODE]
 
 [B]الطريقة 3 — من واجهة الصورة (حسب الصورة):[/B]
 
@@ -234,7 +243,7 @@ https://github.com/prof-abdo/Abertis-T2Mi-Scanner/releases/latest
 
 [B]التحقق من سلامة الملف (اختياري):[/B]
 
-[CODE]sha256sum /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.14_all.ipk[/CODE]
+[CODE]sha256sum /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.15_all.ipk[/CODE]
 
 قارن الناتج بالبصمة المعروضة في صفحة الإصدار.
 
@@ -417,6 +426,7 @@ https://github.com/prof-abdo/Abertis-T2Mi-Scanner/releases/latest
 [*][B]1.6.12:[/B] إصلاح بايتات Latin-1 غير الصالحة في lamedb إلى UTF-8 لمنع كراش SetPicon.
 [*][B]1.6.13:[/B] إبقاء البحث الخارجي في وضع TS العادي حتى ترجع ترددات T2-MI على OpenATV/Uclan (4.8E 12073 H) خدماتها.
 [*][B]1.6.14:[/B] الكتالوج v15 يضيف ترددات Eutelsat 5W الفرنسية Multistream وراديو 11461 H.
+[*][B]1.6.15:[/B] الكتالوج v16 يضيف جميع تدفقات KingOfSat لـMultistream على 5W و9E و16E (89 تردداً إجمالاً).
 [*][B]1.6.4:[/B] استعادة مسار Abertis pipe لتردد 12583 V الخاص بقنوات UHD مع إبقاء T2-MI القياسي مباشراً.
 [*][B]1.6.3:[/B] اختيار تيونر DVB-S المضبوط على القمر الهدف في الأجهزة متعددة التيونرات.
 [*][B]1.6.2:[/B] استخراج T2-MI المباشر على 16°E و39°E، تحديث إعدادات الحوامل والكتالوج الإصدار 14.
