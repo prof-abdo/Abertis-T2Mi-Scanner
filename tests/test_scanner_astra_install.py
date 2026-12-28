@@ -144,6 +144,17 @@ class TestInstall(unittest.TestCase):
         self.assertFalse(result.warnings)
         self.assertFalse(list(self.root.iterdir()))
 
+    def test_arm32_bundle_ignores_unusable_system_files(self):
+        helper = self.root / setup.HELPER
+        helper.mkdir(parents=True)
+        with patch.object(setup, "architecture", return_value="arm"), \
+                patch.object(setup, "feed_binaries",
+                             side_effect=AssertionError):
+            result = setup.install()
+        self.assertFalse(result)
+        self.assertFalse(result.warnings)
+        self.assertTrue(helper.is_dir())
+
     def test_arm64_keeps_private_runtime_paths(self):
         import runpy
         with patch.object(sys, "maxsize", 9223372036854775807), \

@@ -238,20 +238,25 @@ def install():
     if astracore.scan_active():
         return InstallResult()
     names = []
+    unusable = []
     for name in FILES:
         path = ROOT / name
         if not os.path.lexists(path):
             names.append(name)
         elif not path.is_file() or not os.access(path, os.R_OK if name == CONF else os.X_OK):
-            raise RuntimeError("Unusable existing file: " + str(path))
-    if not names:
+            unusable.append(path)
+    if not names and not unusable:
         return InstallResult()
     arch = architecture()
     if arch == "arm" and _arm_bundle_ready():
         # 32-bit ARM ships a complete private runtime (BISS/T2-MI) in the
         # plugin itself.  The image astra-sm package is an old build without
         # BISS decryption, so skip provisioning it instead of pulling it.
+        # Do not inspect image astra-sm files: an old non-executable helper
+        # in /etc/astra must not raise a popup on every plugin open.
         return InstallResult()
+    if unusable:
+        raise RuntimeError("Unusable existing file: " + str(unusable[0]))
     for name in (ASTRA, DECAP, HELPER):
         if name not in names:
             with (ROOT / name).open("rb") as existing:
