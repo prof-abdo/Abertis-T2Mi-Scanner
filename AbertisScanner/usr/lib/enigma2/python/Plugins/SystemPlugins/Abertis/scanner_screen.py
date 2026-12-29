@@ -307,6 +307,22 @@ def _list_native(lst, names):
     return False
 
 
+def _focus_list(screen, name, log_name):
+    widget = screen[name]
+    try:
+        disable = getattr(widget, "enableAutoNavigation", None)
+        if callable(disable):
+            disable(False)
+    except Exception:
+        pass
+    try:
+        screen.setFocus(widget)
+        _log("%s focus: instance=%s" % (
+            log_name, bool(getattr(widget, "instance", None))))
+    except Exception as exc:
+        _log("%s focus failed: %s" % (log_name, exc))
+
+
 def _list_move(screen, name, delta):
     """Move the list selection with the native MenuList helpers.
 
@@ -672,13 +688,7 @@ class AbertisSatSelectScreen(Screen):
         self._refresh()
 
     def _focus_sat_list(self):
-        try:
-            self["sat_list"].enableAutoNavigation(False)
-            self.setFocus(self["sat_list"])
-            _log("satselect focus: instance=%s" % bool(
-                getattr(self["sat_list"], "instance", None)))
-        except Exception as exc:
-            _log("satselect focus failed: %s" % exc)
+        _focus_list(self, "sat_list", "satselect")
 
     def _reload_groups(self):
         self.groups = group_by_orb(self.transponders)
@@ -1383,13 +1393,7 @@ class AbertisScannerScreen(Screen):
             self.close()
             self.session.open(MessageBox, _("Receiver busy. Try again later."), MessageBox.TYPE_INFO)
             return
-        try:
-            self["ch_list"].enableAutoNavigation(False)
-            self.setFocus(self["ch_list"])
-            _log("scanner focus: instance=%s" % bool(
-                getattr(self["ch_list"], "instance", None)))
-        except Exception as exc:
-            _log("scanner focus failed: %s" % exc)
+        _focus_list(self, "ch_list", "scanner")
         if not self.jobs:
             self._finish(cancelled=False)
             return
@@ -2151,13 +2155,7 @@ class AbertisTpManagerScreen(Screen):
         self._refresh()
 
     def _focus_tp_list(self):
-        try:
-            self["tp_list"].enableAutoNavigation(False)
-            self.setFocus(self["tp_list"])
-            _log("tp_manager focus: instance=%s" % bool(
-                getattr(self["tp_list"], "instance", None)))
-        except Exception as exc:
-            _log("tp_manager focus failed: %s" % exc)
+        _focus_list(self, "tp_list", "tp_manager")
 
     def _refresh(self):
         rows = []

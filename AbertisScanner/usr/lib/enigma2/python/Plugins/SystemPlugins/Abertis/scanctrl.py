@@ -311,6 +311,22 @@ class ScanController(object):
             return 0
 
 
+def tune_tuner(tuner, tp, parm_cls=None):
+    """Tune with integer frontend parameters, not OpenPLi's float tuple path.
+
+    OpenPLi's TuneTest.Tuner.tune multiplies the tuple frequency directly
+    without int(), so a float MHz value is rejected by SWIG's unsigned int
+    setter.  Passing eDVBFrontendParametersSatellite through tuneSatObj works
+    with both OpenATV and OpenPLi.
+    """
+    parm = build_sat_transponder(tp, parm_cls=parm_cls)
+    tune_obj = getattr(tuner, "tuneSatObj", None)
+    if callable(tune_obj):
+        tune_obj(parm)
+    else:
+        tuner.tune(sat_transponder_tuple(tp, parm_cls=parm_cls))
+
+
 def sat_transponder_tuple(tp, parm_cls=None):
     """ScanSetup-style tuple for Components.TuneTest.Tuner.tune().
 
@@ -449,7 +465,7 @@ class SignalTester(object):
         self._current = tp
         self._tune_started = self._time()
         try:
-            self._tuner.tune(sat_transponder_tuple(tp, parm_cls=self._parm_cls))
+            tune_tuner(self._tuner, tp, parm_cls=self._parm_cls)
         except Exception as exc:
             _log("signaltest: tune failed %s: %s" % (tp.name, exc))
             self.tune_failures += 1

@@ -300,7 +300,7 @@ class SatFinder(Screen):
         try:
             if not self.tuner:
                 self.raw, self.frontend, self.tuner = allocate(self.tp.pos)
-            self.tuner.tune(scanctrl.sat_transponder_tuple(self.tp))
+            scanctrl.tune_tuner(self.tuner, self.tp)
             self.ready = time.monotonic() + .8
         except Exception as exc:
             self.unavailable = self.raw is None

@@ -235,6 +235,25 @@ class TestParmBuilding(unittest.TestCase):
         self.assertEqual(parm.t2mi_plp_id, 2)
         self.assertEqual(parm.t2mi_pid, 8008)
 
+    def test_openpli_tuner_gets_integer_parms_via_tune_sat_obj(self):
+        class OpenPliTuner(object):
+            def __init__(self):
+                self.parm = None
+
+            def tuneSatObj(self, parm):
+                self.parm = parm
+
+            def tune(self, transponder):
+                raise AssertionError("float tuple must be avoided here")
+
+        tp = self._tp(12073000)
+        tuner = OpenPliTuner()
+        scanctrl.tune_tuner(tuner, tp, parm_cls=FakeParm)
+        self.assertIsInstance(tuner.parm, FakeParm)
+        self.assertEqual(tuner.parm.frequency, 12073000)
+        self.assertEqual(tuner.parm.symbol_rate, 30000000)
+        self.assertIsInstance(tuner.parm.frequency, int)
+
     def test_outer_scan_disables_hardware_t2mi_plp(self):
         from types import SimpleNamespace
         from unittest.mock import patch

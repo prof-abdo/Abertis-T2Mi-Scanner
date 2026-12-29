@@ -19,6 +19,10 @@ class FakeScreen(object):
         self.onClose = []
         self.title = None
         self.closed_with = "NOT_CLOSED"
+        self.focused = None
+
+    def setFocus(self, widget):
+        self.focused = widget
 
     def __setitem__(self, key, value):
         self._widgets[key] = value
@@ -1162,6 +1166,10 @@ class TestScreens(unittest.TestCase):
             manager = m.AbertisTpManagerScreen(FakeSession())
             self.assertEqual(manager._selected_index(), 0)
             self.assertIsNotNone(manager._selected_tp())
+            screen._focus_sat_list()
+            self.assertIs(screen.focused, screen["sat_list"])
+            manager._focus_tp_list()
+            self.assertIs(manager.focused, manager["tp_list"])
 
             from Abertis import tpdata
             _version, tps = tpdata.load_transponders(
@@ -1544,7 +1552,7 @@ class TestScreens(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder, patch.multiple(
                 self.config, BASE_DIR=folder, SCAN_LOCK=folder+"/lock"), \
                 patch.object(sf, "allocate", return_value=(object(), frontend, Mock())), \
-                patch.object(sf.scanctrl, "sat_transponder_tuple", side_effect=lambda tp: tp), \
+                patch.object(sf.scanctrl, "tune_tuner", return_value=None), \
                 patch.object(sf.time, "monotonic", return_value=10) as clock:
             finder = cls(session, *args, **kwargs)
             finder.start()
@@ -1581,7 +1589,7 @@ class TestScreens(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder, patch.multiple(
                 self.config, BASE_DIR=folder, SCAN_LOCK=folder+"/lock"), \
                 patch.object(sf, "allocate", return_value=(object(), frontend, Mock())), \
-                patch.object(sf.scanctrl, "sat_transponder_tuple", side_effect=lambda tp: tp), \
+                patch.object(sf.scanctrl, "tune_tuner", return_value=None), \
                 patch.object(sf.time, "monotonic", return_value=10) as clock, \
                 patch.object(sf, "DvbTone") as tone, \
                 patch.object(sf.astracore, "running", return_value=True), \
@@ -1668,7 +1676,7 @@ class TestScreens(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder, patch.multiple(
                 self.config, BASE_DIR=folder, SCAN_LOCK=folder+"/lock"), \
                 patch.object(sf, "allocate", return_value=(object(), Mock(), Mock())), \
-                patch.object(sf.scanctrl, "sat_transponder_tuple", side_effect=lambda tp: tp):
+                patch.object(sf.scanctrl, "tune_tuner", return_value=None):
             screen = sf.SatFinder(session)
             screen.start()
             screen.edit()
@@ -1689,7 +1697,7 @@ class TestScreens(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder, patch.multiple(
                 self.config, BASE_DIR=folder, SCAN_LOCK=folder+"/lock"), \
                 patch.object(sf, "allocate", return_value=(object(), Mock(), Mock())), \
-                patch.object(sf.scanctrl, "sat_transponder_tuple", side_effect=lambda tp: tp), \
+                patch.object(sf.scanctrl, "tune_tuner", return_value=None), \
                 patch.object(sf.time, "time", return_value=1000):
             timers.getNextRecordingTime.return_value = 1050
             sf.launch(session)

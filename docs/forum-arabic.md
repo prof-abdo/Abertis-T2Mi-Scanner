@@ -1,6 +1,12 @@
 [CENTER][SIZE=6][B]Abertis / T2Mi Scanner[/B][/SIZE]
 [SIZE=5]بلوجين عربي لبحث قنوات Abertis وT2-MI وMultistream على OpenATV[/SIZE]
-[SIZE=4]الإصدار 1.6.16 — بدون OSCam[/SIZE][/CENTER]
+[SIZE=4]الإصدار 1.6.17 — بدون OSCam[/SIZE][/CENTER]
+
+[B]جديد الإصدار 1.6.17 | إصلاح ضبط SatFinder/Test Signal والفوكس على OpenPLi[/B]
+[LIST]
+[*]أصبح SatFinder وTest Signal يبنيان معاملات frontend بأعداد صحيحة ويمررانها عبر `tuneSatObj`. دالة `TuneTest.Tuner.tune` فـ OpenPLi كتضرب تردد MHz مباشرة بلا `int()`، فـ SWIG كان يرفض القيمة كـunsigned int؛ بينما OpenATV يبقى بنفس السلوك.
+[*]لائحة الأقمار، لائحة قنوات البحث، وإدارة الترددات كتضبط الفوكس حتى إلا كانت `MenuList.enableAutoNavigation` غير موجودة فالصورة، وهادشي كيحيد تكرار الخطأ `focus failed: 'MenuList' object has no attribute 'enableAutoNavigation'` من اللوغ.
+[/LIST]
 
 [B]جديد الإصدار 1.6.16 | إصلاح رسالة Astra-SM على 32-bit ARM (VU+ Duo 4K SE / OpenATV 8.1)[/B]
 [LIST]
@@ -225,11 +231,11 @@ https://github.com/prof-abdo/Abertis-T2Mi-Scanner/releases/latest
 [*]نفّذ الأمر مع تبديل اسم الملف حسب النسخة:
 [/LIST]
 
-[CODE]opkg install /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.16_all.ipk[/CODE]
+[CODE]opkg install /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.17_all.ipk[/CODE]
 
 إذا كان الملف على USB:
 
-[CODE]opkg install /media/usb/enigma2-plugin-systemplugins-abertisscanner_1.6.16_all.ipk[/CODE]
+[CODE]opkg install /media/usb/enigma2-plugin-systemplugins-abertisscanner_1.6.17_all.ipk[/CODE]
 
 [B]الطريقة 3 — من واجهة الصورة (حسب الصورة):[/B]
 
@@ -249,7 +255,7 @@ https://github.com/prof-abdo/Abertis-T2Mi-Scanner/releases/latest
 
 [B]التحقق من سلامة الملف (اختياري):[/B]
 
-[CODE]sha256sum /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.16_all.ipk[/CODE]
+[CODE]sha256sum /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.17_all.ipk[/CODE]
 
 قارن الناتج بالبصمة المعروضة في صفحة الإصدار.
 
@@ -434,6 +440,7 @@ https://github.com/prof-abdo/Abertis-T2Mi-Scanner/releases/latest
 [*][B]1.6.14:[/B] الكتالوج v15 يضيف ترددات Eutelsat 5W الفرنسية Multistream وراديو 11461 H.
 [*][B]1.6.15:[/B] الكتالوج v16 يضيف جميع تدفقات KingOfSat لـMultistream على 5W و9E و16E (89 تردداً إجمالاً).
 [*][B]1.6.16:[/B] إصلاح رسالة Astra-SM بسبب ملف helper غير قابل للتنفيذ على 32-bit ARM.
+[*][B]1.6.17:[/B] إصلاح تردد SatFinder/Test Signal العشري والفوكس على OpenPLi.
 [*][B]1.6.4:[/B] استعادة مسار Abertis pipe لتردد 12583 V الخاص بقنوات UHD مع إبقاء T2-MI القياسي مباشراً.
 [*][B]1.6.3:[/B] اختيار تيونر DVB-S المضبوط على القمر الهدف في الأجهزة متعددة التيونرات.
 [*][B]1.6.2:[/B] استخراج T2-MI المباشر على 16°E و39°E، تحديث إعدادات الحوامل والكتالوج الإصدار 14.
