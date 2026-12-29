@@ -1,6 +1,13 @@
 [CENTER][SIZE=6][B]Abertis / T2Mi Scanner[/B][/SIZE]
 [SIZE=5]بلوجين عربي لبحث قنوات Abertis وT2-MI وMultistream على OpenATV[/SIZE]
-[SIZE=4]الإصدار 1.6.17 — بدون OSCam[/SIZE][/CENTER]
+[SIZE=4]الإصدار 1.6.18 — بدون OSCam[/SIZE][/CENTER]
+
+[B]جديد الإصدار 1.6.18 | الكتالوج v17 لترددات Eutelsat 5W (pilot/roll-off) وتشخيص الإشارة فالبحث[/B]
+[LIST]
+[*]الكتالوج v17 يضبط قيم DVB-S2 pilot وroll-off الدقيقة لترددات Eutelsat 5W من نوع MIS/PLS وراديو 11461 H (12648 V: 0.20/On، 12732 V: 0.35/On، ترددات RAI الإيطالية MIS: 0.20/On، والراديو: 0.20/Off). بعض التيونرات لا تقفل تدفقات MIS/PLS إلا بالقيم الصحيحة بدل auto/unknown. التحديث من v16 يصحح الترددات المطابقة ويحافظ على الترددات المخصصة.
+[*]كل عملية بحث منتهية تسجل الآن حالة قفل التيونر وقراءات الإشارة فالبوغ، باش يكون الفرق واضح بين تردد بلا قفل (استقبال/تيونر/دعم MIS) وتردد مقفول بلا خدمات.
+[*]SatFinder يستعمل الآن أول تيونر DVB-S متاح حتى إذا كان القمر المختار غير مضاف فإعدادات التيونر، بنفس طريقة البحث، وبذلك تختفي رسالة `No free satellite tuner` غير الصحيحة على أقمار تتمكن من البحث عليها.
+[/LIST]
 
 [B]جديد الإصدار 1.6.17 | إصلاح ضبط SatFinder/Test Signal والفوكس على OpenPLi[/B]
 [LIST]
@@ -231,11 +238,11 @@ https://github.com/prof-abdo/Abertis-T2Mi-Scanner/releases/latest
 [*]نفّذ الأمر مع تبديل اسم الملف حسب النسخة:
 [/LIST]
 
-[CODE]opkg install /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.17_all.ipk[/CODE]
+[CODE]opkg install /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.18_all.ipk[/CODE]
 
 إذا كان الملف على USB:
 
-[CODE]opkg install /media/usb/enigma2-plugin-systemplugins-abertisscanner_1.6.17_all.ipk[/CODE]
+[CODE]opkg install /media/usb/enigma2-plugin-systemplugins-abertisscanner_1.6.18_all.ipk[/CODE]
 
 [B]الطريقة 3 — من واجهة الصورة (حسب الصورة):[/B]
 
@@ -255,7 +262,7 @@ https://github.com/prof-abdo/Abertis-T2Mi-Scanner/releases/latest
 
 [B]التحقق من سلامة الملف (اختياري):[/B]
 
-[CODE]sha256sum /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.17_all.ipk[/CODE]
+[CODE]sha256sum /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.18_all.ipk[/CODE]
 
 قارن الناتج بالبصمة المعروضة في صفحة الإصدار.
 
@@ -441,6 +448,7 @@ https://github.com/prof-abdo/Abertis-T2Mi-Scanner/releases/latest
 [*][B]1.6.15:[/B] الكتالوج v16 يضيف جميع تدفقات KingOfSat لـMultistream على 5W و9E و16E (89 تردداً إجمالاً).
 [*][B]1.6.16:[/B] إصلاح رسالة Astra-SM بسبب ملف helper غير قابل للتنفيذ على 32-bit ARM.
 [*][B]1.6.17:[/B] إصلاح تردد SatFinder/Test Signal العشري والفوكس على OpenPLi.
+[*][B]1.6.18:[/B] الكتالوج v17 يصحح pilot/roll-off لـEutelsat 5W MIS ويضيف تسجيل حالة القفل فالبحث وfallback لتيونر SatFinder.
 [*][B]1.6.4:[/B] استعادة مسار Abertis pipe لتردد 12583 V الخاص بقنوات UHD مع إبقاء T2-MI القياسي مباشراً.
 [*][B]1.6.3:[/B] اختيار تيونر DVB-S المضبوط على القمر الهدف في الأجهزة متعددة التيونرات.
 [*][B]1.6.2:[/B] استخراج T2-MI المباشر على 16°E و39°E، تحديث إعدادات الحوامل والكتالوج الإصدار 14.

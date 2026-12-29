@@ -1576,6 +1576,41 @@ class TestScreens(unittest.TestCase):
             selector._on_ok()
             self.assertEqual(session.opened[-1][1][0], tps[:1])
 
+    def test_finder_allocate_falls_back_to_free_dvb_s_tuner(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
+        from Abertis import satfinder as sf
+
+        class Nims(object):
+            def getNimListOfType(self, kind):
+                return [0, 1]
+
+            def getSatListForNim(self, slot):
+                return []  # target satellite not configured on either slot
+
+        frontend = object()
+        raw = SimpleNamespace(getFrontend=lambda: frontend)
+        manager = Mock()
+        manager.allocateRawChannel.side_effect = lambda slot: None if slot == 0 else raw
+
+        class FakeTuner(object):
+            def __init__(self, fe):
+                self.frontend = fe
+
+        modules = {
+            "Components.NimManager": SimpleNamespace(nimmanager=Nims()),
+            "Components.TuneTest": SimpleNamespace(Tuner=FakeTuner),
+            "enigma": SimpleNamespace(eDVBResourceManager=SimpleNamespace(
+                getInstance=lambda: manager)),
+        }
+        with patch.dict(sys.modules, modules):
+            got_raw, got_frontend, tuner = sf.allocate(3550)
+        self.assertIs(got_raw, raw)
+        self.assertIs(got_frontend, frontend)
+        self.assertIs(tuner.frontend, frontend)
+        self.assertEqual([call.args[0] for call in manager.allocateRawChannel.call_args_list],
+                         [0, 1])
+
     def test_finder_live_retune_audio_and_restore(self):
         from unittest.mock import Mock, patch
         from Abertis import satfinder as sf

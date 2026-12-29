@@ -20,7 +20,7 @@ class TestTransponders(unittest.TestCase):
             str(SHARE / "abertis_transponders.json"))
 
     def test_shipped_catalog_shape(self):
-        self.assertEqual(self.version, 16)
+        self.assertEqual(self.version, 17)
         self.assertEqual(len(self.tps), 89)
         self.assertEqual(sum(1 for tp in self.tps if tp.biss), 20)
         self.assertEqual(sum(1 for tp in self.tps if tp.orb == -300), 12)
@@ -52,6 +52,9 @@ class TestTransponders(unittest.TestCase):
             self.assertTrue(all(
                 (tp.pls_mode, tp.pls_code, tp.sys, tp.sr)
                 == ("Gold", pls_code, "DVB-S2", group[0].sr) for tp in group))
+            self.assertTrue(all(
+                (tp.rolloff, tp.pilot) == ((3, 1) if freq == 12732000 else (1, 1))
+                for tp in group))
         self.assertEqual(
             (next(tp for tp in mis if tp.freq_khz == 12690000).mod,
              next(tp for tp in mis if tp.freq_khz == 12690000).fec),
@@ -60,6 +63,40 @@ class TestTransponders(unittest.TestCase):
         self.assertEqual(
             (radio.pol, radio.sr, radio.fec, radio.sys, radio.mod, radio.kind),
             ("H", 5780000, "3/4", "DVB-S2", "QPSK", "dvb"))
+        self.assertEqual((radio.rolloff, radio.pilot), (1, 0))
+        rai_t2mi = next(tp for tp in fivew if tp.kind == "t2mi")
+        self.assertEqual((rai_t2mi.rolloff, rai_t2mi.pilot), (1, 1))
+
+    def test_catalog_17_updates_5w_pilot_rolloff_preserving_custom(self):
+        shipped = str(SHARE / "abertis_transponders.json")
+        old = []
+        for tp in self.tps:
+            item = tp.to_dict()
+            if item["orb"] == -50:
+                item["rolloff"], item["pilot"] = 0, 2
+            old.append(item)
+        template = next(item for item in old
+                        if item["orb"] == -50 and item["freq_khz"] == 12648000)
+        custom = dict(template, name="My 5W feed", is_id=77)
+        old.append(custom)
+        with tempfile.TemporaryDirectory() as tmp:
+            live = str(Path(tmp) / "tp.json")
+            Path(live).write_text(json.dumps(
+                {"version": 16, "transponders": old}), encoding="utf-8")
+            self.assertEqual(tpdata.merge_defaults(live, shipped), [])
+            version, saved = tpdata.load_transponders(live)
+            self.assertEqual((version, len(saved)), (17, 90))
+            by_key = {tpdata.tp_key(tp): tp for tp in saved
+                      if tp.orb == -50 and tp.is_id != 77}
+            self.assertEqual(
+                sorted({(tp.freq_khz, tp.rolloff, tp.pilot)
+                        for tp in by_key.values()}),
+                [(11460800, 1, 0), (12535500, 1, 1), (12564000, 1, 1),
+                 (12585000, 1, 1), (12606000, 1, 1), (12627000, 1, 1),
+                 (12648000, 1, 1), (12690000, 1, 1), (12732000, 3, 1)])
+            kept = next(tp for tp in saved if tp.is_id == 77)
+            self.assertEqual((kept.name, kept.rolloff, kept.pilot),
+                             ("My 5W feed", 0, 2))
 
     def test_9e_and_16e_multistream_updates(self):
         nine = [tp for tp in self.tps if tp.orb == 90 and tp.mode == "mis"]
@@ -102,7 +139,7 @@ class TestTransponders(unittest.TestCase):
             self.assertEqual(len(added), 39)
             self.assertTrue(all(tp.mode == "mis" for tp in added))
             version, saved = tpdata.load_transponders(live)
-            self.assertEqual((version, len(saved)), (16, 89))
+            self.assertEqual((version, len(saved)), (17, 89))
             self.assertEqual(tpdata.merge_defaults(live, shipped), [])
 
     def test_kinds_and_positions(self):
@@ -196,7 +233,7 @@ class TestTransponders(unittest.TestCase):
             added = tpdata.merge_defaults(live, str(SHARE / "abertis_transponders.json"))
             self.assertEqual(added, [])
             version, saved = tpdata.load_transponders(live)
-            self.assertEqual((version, len(saved)), (16, 90))
+            self.assertEqual((version, len(saved)), (17, 90))
             cyprus = [tp for tp in saved if tp.orb == 390 and tp.kind == "t2mi"]
             self.assertEqual([tp.freq_khz for tp in cyprus], [11760000, 11779000])
             self.assertEqual(cyprus[0].name, "My custom Cyprus TP")
@@ -222,7 +259,7 @@ class TestTransponders(unittest.TestCase):
             self.assertEqual(len(added), 21)
             self.assertEqual([tp.is_id for tp in added[:2]], [15, 17])
             version, saved = tpdata.load_transponders(live)
-            self.assertEqual((version, len(saved)), (16, 89))
+            self.assertEqual((version, len(saved)), (17, 89))
             self.assertEqual([tp.to_dict() for tp in saved[:len(old) + 1]],
                              [tp.to_dict() for tp in old + [custom]])
             self.assertEqual(tpdata.merge_defaults(live, shipped), [])

@@ -47,9 +47,18 @@ def allocate(pos):
     from Components.TuneTest import Tuner
     from enigma import eDVBResourceManager
     manager = eDVBResourceManager.getInstance()
-    for slot in nimmanager.getNimListOfType("DVB-S"):
-        if not any(sat[0] == pos for sat in nimmanager.getSatListForNim(slot)):
-            continue
+    slots = list(nimmanager.getNimListOfType("DVB-S") or [])
+    preferred = []
+    get_sats = getattr(nimmanager, "getSatListForNim", None)
+    if callable(get_sats):
+        for slot in slots:
+            try:
+                if any(int(sat[0]) == pos for sat in (get_sats(slot) or [])):
+                    preferred.append(slot)
+            except (TypeError, ValueError, IndexError, AttributeError):
+                continue
+    ordered = preferred + [slot for slot in slots if slot not in preferred]
+    for slot in ordered:
         raw = manager.allocateRawChannel(slot)
         if raw:
             frontend = raw.getFrontend()

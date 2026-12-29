@@ -257,6 +257,20 @@ class ScanController(object):
             pass
         return self.last_signal
 
+    def _signal_summary(self):
+        status = self.last_signal or {}
+        parts = []
+        if "tuner_locked" in status:
+            parts.append("lock=%s" % bool(status.get("tuner_locked")))
+        if status.get("tuner_state") is not None:
+            parts.append("state=%s" % status.get("tuner_state"))
+        for key, label in (("tuner_signal_quality", "quality"),
+                           ("tuner_signal_quality_db", "db"),
+                           ("tuner_signal_power", "power")):
+            if status.get(key) is not None:
+                parts.append("%s=%s" % (label, status.get(key)))
+        return " ".join(parts) if parts else "n/a"
+
     def _on_status_changed(self):
         try:
             if self.scan.isDone():
@@ -264,8 +278,8 @@ class ScanController(object):
                     self.signal_status()
                 self.error = self.scan.getError() or None
                 self.done = True
-                _log("scanctrl: done services=%d error=%s" % (
-                    len(self.services), self.error))
+                _log("scanctrl: done services=%d error=%s signal: %s" % (
+                    len(self.services), self.error, self._signal_summary()))
                 self._cleanup()
         except Exception as exc:
             self.error = str(exc)

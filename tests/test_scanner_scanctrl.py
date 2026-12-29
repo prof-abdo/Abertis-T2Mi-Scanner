@@ -254,6 +254,38 @@ class TestParmBuilding(unittest.TestCase):
         self.assertEqual(tuner.parm.symbol_rate, 30000000)
         self.assertIsInstance(tuner.parm.frequency, int)
 
+    def test_scan_done_log_reports_frontend_lock_and_signal(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        class StatusScan(FakeScan):
+            def __init__(self):
+                FakeScan.__init__(self)
+                self.frontend = FakeFrontend()
+                self.frontend.locked = True
+                self.frontend.snr = 40000
+
+            def getFrontend(self):
+                return self.frontend
+
+        tp = self._tp(12073000)
+        controller = scanctrl.ScanController(
+            FakeSession(), scan_factory=StatusScan,
+            parm_builder=lambda t: scanctrl.build_sat_transponder(
+                t, parm_cls=FakeParm),
+            feid_finder=lambda pos: 0)
+        with patch.dict(sys.modules, {
+                "enigma": SimpleNamespace(
+                    eComponentScan=SimpleNamespace(
+                        scanDontRemoveUnscanned=16))}), \
+                patch.object(scanctrl, "_log") as log:
+            self.assertEqual(controller.start_tp(tp), 0)
+        messages = [call.args[0] for call in log.call_args_list]
+        done = next(msg for msg in messages
+                    if msg.startswith("scanctrl: done "))
+        self.assertIn("lock=True", done)
+        self.assertIn("quality=40000", done)
+
     def test_outer_scan_disables_hardware_t2mi_plp(self):
         from types import SimpleNamespace
         from unittest.mock import patch

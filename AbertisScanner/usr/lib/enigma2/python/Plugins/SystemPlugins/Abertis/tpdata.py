@@ -302,6 +302,16 @@ def merge_defaults(live_path=None, default_path=None):
                     tp.name = new_prefix + suffix
             tp.freq_khz, tp.sr = new_freq, new_sr
             tp.rolloff, tp.pilot = 1, 1  # 0.20, On
+    if live_version < 17 <= default_version:
+        # Eutelsat 5W uses fixed DVB-S2 pilot/roll-off values for these
+        # MIS/PLS and radio carriers; auto/unknown can prevent MIS tuners
+        # from locking.  Only correct entries matching the shipped catalog.
+        five_w = {_catalog_key(tp): (tp.rolloff, tp.pilot)
+                  for tp in shipped if tp.orb == -50}
+        for tp in live:
+            if (tp.orb == -50 and (tp.rolloff, tp.pilot) == (0, 2)
+                    and _catalog_key(tp) in five_w):
+                tp.rolloff, tp.pilot = five_w[_catalog_key(tp)]
     known = {_catalog_key(tp) for tp in live}
     added = [tp for tp in shipped if _catalog_key(tp) not in known]
     save_transponders(live_path, default_version, live + added)

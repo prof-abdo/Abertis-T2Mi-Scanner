@@ -1,6 +1,13 @@
 [CENTER][SIZE=6][B]Abertis / T2Mi Scanner[/B][/SIZE]
 [SIZE=5]Scan Abertis, T2-MI & Multistream channels on OpenATV — Arabic, French, English and German UI[/SIZE]
-[SIZE=4]Version 1.6.17 — no OSCam, no ready-made channel lists[/SIZE][/CENTER]
+[SIZE=4]Version 1.6.18 — no OSCam, no ready-made channel lists[/SIZE][/CENTER]
+
+[B]New in 1.6.18 | Eutelsat 5W catalog v17 (pilot/roll-off) and scan signal diagnostics[/B]
+[LIST]
+[*]Catalog v17 sets the exact DVB-S2 pilot and roll-off values for the Eutelsat 5W MIS/PLS streams and the 11461 H radio carrier (12648 V: 0.20/On, 12732 V: 0.35/On, Italian RAI MIS carriers: 0.20/On, radio: 0.20/Off). Some tuners cannot lock MIS/PLS when pilot/roll-off are set to auto/unknown. Upgrading from v16 corrects matching catalog entries while preserving custom transponders.
+[*]Each completed scan now logs frontend lock state and signal readings, so a 0-service result can be distinguished between no tuner lock (reception/tuner/MIS support) and a locked carrier with no services.
+[*]SatFinder now falls back to a free DVB-S tuner when the selected satellite is not in the image tuner configuration, matching the scanner's tuner selection and avoiding a false `No free satellite tuner` hint on satellites that still scan normally.
+[/LIST]
 
 [B]New in 1.6.17 | OpenPLi SatFinder/Test Signal tuning and focus fixes[/B]
 [LIST]
@@ -228,11 +235,11 @@ https://github.com/prof-abdo/Abertis-T2Mi-Scanner/releases/latest
 [*]Install it as root, replacing the filename with your version:
 [/LIST]
 
-[CODE]opkg install /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.17_all.ipk[/CODE]
+[CODE]opkg install /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.18_all.ipk[/CODE]
 
 From a USB stick:
 
-[CODE]opkg install /media/usb/enigma2-plugin-systemplugins-abertisscanner_1.6.17_all.ipk[/CODE]
+[CODE]opkg install /media/usb/enigma2-plugin-systemplugins-abertisscanner_1.6.18_all.ipk[/CODE]
 
 [B]Method 3 — Image local installer (image dependent):[/B]
 
@@ -252,7 +259,7 @@ From a USB stick:
 
 [B]Optional checksum check:[/B]
 
-[CODE]sha256sum /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.17_all.ipk[/CODE]
+[CODE]sha256sum /tmp/enigma2-plugin-systemplugins-abertisscanner_1.6.18_all.ipk[/CODE]
 
 Compare the result with the digest published on the release page.
 
@@ -407,6 +414,7 @@ Check the internet connection and confirm that Auto updates is ON under MENU →
 [*][B]1.6.15:[/B] Catalog v16 adds all KingOfSat Multistream streams for 5W, 9E and 16E (89 transponders total).
 [*][B]1.6.16:[/B] Fix Astra-SM unusable helper popup on 32-bit ARM images.
 [*][B]1.6.17:[/B] Fix OpenPLi SatFinder/Test Signal float-frequency tuning and focus fallback.
+[*][B]1.6.18:[/B] Catalog v17 fixes Eutelsat 5W MIS pilot/roll-off, adds scan signal log and SatFinder tuner fallback.
 [*][B]1.6.4:[/B] Restore the Abertis pipe for the 12583 V UHD T2-MI feed while keeping standard T2-MI direct.
 [*][B]1.6.3:[/B] Select the DVB-S tuner configured for the target satellite on multi-tuner receivers.
 [*][B]1.6.2:[/B] Direct T2-MI extraction on 16°E and 39°E, updated carrier parameters and catalog v14.
